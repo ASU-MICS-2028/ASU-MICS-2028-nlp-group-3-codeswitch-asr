@@ -1,79 +1,259 @@
-# Speech recognition for Ghanaian code-switched speech
+<div align="center">
 
-**ICS554 Natural Language Processing, Final Project, Group 3 (Ashesi University, Fall 2026)**
+<img src="docs/assets/banner.svg" alt="Animated banner: a speech waveform becomes a transcript with each word tagged by language" width="100%">
 
-Ghanaians often mix English with Twi, Ewe or Ga in one sentence ("Me tirim yɛ me ya since yesterday").
-This project fine-tunes Whisper to transcribe such speech exactly as spoken, tags each word with its
-language using character n-grams, improves decoding with a word n-gram language model, translates
-the transcript into English, and tests it on doctor–patient style sentences.
+# Ghanaian Code-Switched Speech Recognition
 
-**Main research question:** can a model trained on English–Twi mixing, plus Ewe and Ga on their own,
-handle English–Ewe and English–Ga mixing it was never trained on?
+**Speech recognition for the way Ghanaians actually talk: English mixed with Twi, Ewe and Ga in the same sentence.**
 
-## Team
+ICS554 Natural Language Processing · Final Project · Group 3 · Ashesi University · Fall 2026
 
-| Member | Role | Owns |
-|---|---|---|
-| Henry Kofi Brandoh | Data & Features Lead | Datasets, recordings + consent, character n-gram tagger, data statement |
-| Henry Olletey | Modeling Lead | Whisper fine-tuning (LoRA and full), transcription, n-gram LM rescoring |
-| Liza Aikins | Baseline & Evaluation Lead | Zero-shot baseline, scoring, per-language and switch-point analysis, error analysis |
-| Eugene Sewor | Interface & Deployment Lead | Demo app, translation, user test, model card |
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Whisper](https://img.shields.io/badge/model-Whisper--small-412991)
+![LoRA](https://img.shields.io/badge/fine--tuning-LoRA%20%7C%20full-0ea5e9)
+![n-grams](https://img.shields.io/badge/NLP-character%20%26%20word%20n--grams-22c55e)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC?logo=pytest&logoColor=white)
+![Status](https://img.shields.io/badge/status-in%20progress-f59e0b)
 
-Details and deadlines: [docs/roles.md](docs/roles.md).
+[The problem](#the-problem) ·
+[Research questions](#research-questions) ·
+[How it works](#how-it-works) ·
+[Data](#data) ·
+[Evaluation](#evaluation) ·
+[Quick start](#quick-start) ·
+[Team](#team) ·
+[Ethics](#ethics)
 
-## Repository layout
+</div>
 
+---
+
+## The problem
+
+In clinics, markets and homes across Ghana, people rarely speak one language at a time:
+
+> *"Me tirim yɛ me ya **since yesterday**, and **I have fever**."*
+> (My head has been hurting since yesterday, and I have fever.)
+
+This is **code-switching**. Most speech recognition systems are trained on one language at a time, so they mishear or drop the local-language words. A doctor's note built from such a transcript loses exactly the words the patient chose to say in their own language.
+
+Public data exists for **English–Twi** mixing ([KasaSpeech](https://huggingface.co/datasets/ghanaopenai/Ghana_English-Twi_Code-switching_Speech)), but, as far as we found, **none exists for English–Ewe or English–Ga**. This project builds a recogniser for all three pairs and tests whether mixing learned on one pair carries over to the others.
+
+## Research questions
+
+| # | Question |
+|---|---|
+| **RQ1** (main) | Can a model trained on English–Twi mixing, plus Ewe and Ga on their own, handle **English–Ewe and English–Ga mixing it was never trained on**? |
+| **RQ2** | How much does fine-tuning improve on Whisper with no extra training, and does **LoRA** come close to **full fine-tuning**? |
+| **RQ3** | Where do errors concentrate: in the local-language words, in the English words, or **at the points where speakers switch language**? |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["🎙️ Mixed speech<br/>English + Twi / Ewe / Ga"] --> B["Log-mel features<br/>16 kHz, 80 bands"]
+    B --> C["Whisper-small<br/>fine-tuned (LoRA / full)"]
+    C --> D["Top-5 guesses<br/>(n-best list)"]
+    D --> E["Word n-gram LM<br/>rescoring"]
+    E --> F["📝 Transcript<br/>exactly as spoken"]
+    F --> G["Character n-gram<br/>language tagger"]
+    G --> H["🏷️ Language of<br/>each word"]
+    F --> I["NLLB-200<br/>translation"]
+    I --> J["🇬🇧 English draft<br/>for the clinician"]
+
+    classDef asr fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a
+    classDef ngram fill:#dcfce7,stroke:#22c55e,color:#14532d
+    classDef out fill:#fef3c7,stroke:#f59e0b,color:#78350f
+    class B,C,D asr
+    class E,G ngram
+    class F,H,J out
 ```
-src/csasr/
-  text.py              normalize() for every reference and output (SHARED CONTRACT)
-  data/sources.py      load KasaSpeech, WAXAL Ewe/Akan, Financial Inclusion Ga, our recordings
-  data/mix.py          artificial mixed clips (backup test set)
-  lid/char_ngram.py    word-level language tagger (character n-grams + Viterbi)
-  lm/ngram.py          word trigram language model + n-best rescoring
-  eval/metrics.py      WER, CER, WER per language, WER at switch points
-scripts/
-  finetune.py          Whisper-small, --mode lora | full
-  transcribe.py        test-set predictions with top-5 guesses
-  export_text.py       text files for the tagger and the LM
-  build_lid.py         train + check the tagger
-  build_lm.py          train the n-gram LM
-  evaluate.py          all scores, with and without the LM
-  translate.py         NLLB-200 translation to English + chrF
-app/app.py             Gradio demo (microphone -> transcript, tags, translation)
-docs/                  roles, recording guide, consent form, data statement, model card, experiment log
-tests/                 pytest (no GPU needed)
+
+| Stage | What it does | Code | Course topic |
+|---|---|---|---|
+| 1. Baseline | Whisper-small with no extra training, to measure how badly current systems fail | `scripts/transcribe.py` | Pretrained Transformers |
+| 2. Fine-tuning | Train on KasaSpeech + Ewe + Ga; **LoRA** (1.4% of weights) vs **full** fine-tuning | `scripts/finetune.py` | Transfer learning, PEFT |
+| 3. Word n-gram LM | Trigram model re-ranks Whisper's top-5 guesses, preferring real words in likely order | `src/csasr/lm/ngram.py` | **N-gram language models** |
+| 4. Language tagging | Character n-grams per language + Viterbi with a switch penalty label each word | `src/csasr/lid/char_ngram.py` | **Character n-grams**, HMM-style decoding |
+| 5. Translation | Meta's NLLB-200 turns the mixed transcript into English | `scripts/translate.py` | Machine translation |
+
+<details>
+<summary><b>Example: what the output looks like</b></summary>
+
+```text
+Audio      : "Me tirim yɛ me ya since yesterday"
+Transcript :  me   tirim  yɛ   me   ya │ since  yesterday
+Language   :  tw   tw     tw   tw   tw │ en     en
+                                       └─ switch point
+English    : "My head has been hurting since yesterday"
 ```
 
-## Run order (Colab or Kaggle, GPU)
+</details>
+
+<details>
+<summary><b>How the character n-gram tagger decides</b></summary>
+
+1. Each word is padded (`<yɛ>`) and cut into chunks of 1 to 3 letters: `<`, `y`, `ɛ`, `<y`, `yɛ`, `ɛ>`, `<yɛ`, `yɛ>`.
+2. For each language we know how often every chunk appeared in that language's text. Unseen chunks get a small probability (add-k smoothing).
+3. The word's score for a language is the sum of the log-probabilities of its chunks. Letters like **ɛ, ɔ** (Twi, Ga) and **ɖ, ƒ, ʋ** (Ewe) are strong clues; **th** and **ing** point to English.
+4. Short words are ambiguous (`me` is Twi and English), so a Viterbi search picks the best tag *sequence*, charging a penalty every time the language changes.
+
+</details>
+
+<details>
+<summary><b>How n-best rescoring works</b></summary>
+
+Whisper returns its top 5 guesses with a score each. The word trigram model scores how natural each guess is, and we pick
+
+```text
+best = argmax  whisper_score + α · lm_logprob + β · number_of_words
+```
+
+`α` (how much the language model counts) and `β` (a bonus that stops it preferring short outputs) are tuned on the dev set. Following the Whisper-LM study (de Zuazo et al., 2025), the LM is trained on mixed English–Twi text as well as Twi, Ewe, Ga and English text.
+
+</details>
+
+## Data
+
+| Dataset | Language(s) | Content | Licence | Use |
+|---|---|---|---|---|
+| [KasaSpeech](https://huggingface.co/datasets/ghanaopenai/Ghana_English-Twi_Code-switching_Speech) (KNUST Responsible AI Lab, 2026) | English–Twi | ~95 h of human-transcribed code-switched speech | Apache 2.0 | Train + test |
+| [WAXAL](https://huggingface.co/datasets/google/WaxalNLP) (Google and African partners, 2026) | Ewe, Akan | Image-prompted natural speech | CC BY 4.0 | Train + test |
+| [Financial Inclusion Speech Dataset](https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset) (Ashesi & Nokwary, 2022) | Ga | Financial-domain speech | CC BY 4.0 | Train |
+| **Our recordings** | English–Ewe, English–Ga | Role-played doctor–patient sentences, with consent | Private | **Test only** |
+
+> **No audio is ever committed to this repository.** Our recordings stay private and are deleted after grading. See the [data statement](docs/data_statement.md) and the [recording guide](docs/recording/README.md).
+
+## Evaluation
+
+| Metric | What it tells us |
+|---|---|
+| **WER / CER** | Overall word and character error rates: baseline vs LoRA vs full |
+| **WER per language** | Errors on English vs Twi vs Ewe vs Ga words (from the tagger) |
+| **WER at switch points** | Errors on the words right before and after a language change |
+| **Strict vs loose WER** | Loose folds ɛ→e, ɔ→o, so spelling variants are not counted as errors |
+| **With vs without the n-gram LM** | How much word context helps |
+| **Tagger accuracy** | Word-level language-tagging accuracy on held-out sentences |
+| **chrF** | Translation quality against English written by native speakers |
+| **User test** | 5–10 people speak naturally into the demo and rate it |
+
+### Results
+
+> Filled in as runs finish. Every run is logged in [docs/experiments.md](docs/experiments.md).
+
+| System | KasaSpeech (en–tw) | Ewe | Ga | Ours: en–ee | Ours: en–ga |
+|---|---|---|---|---|---|
+| Whisper-small, zero-shot | – | – | – | – | – |
+| + LoRA fine-tuning | – | – | – | – | – |
+| + full fine-tuning | – | – | – | – | – |
+| + LoRA + n-gram rescoring | – | – | – | – | – |
+
+## Quick start
+
+### Run the tests (no GPU, no downloads)
+
+```bash
+git clone https://github.com/ASU-MICS-2028/nlp-group-3-codeswitch-asr.git
+cd nlp-group-3-codeswitch-asr
+pip install -e ".[dev]"
+pytest            # 7 tests: text clean-up, metrics, tagger, n-gram LM, clip mixing
+```
+
+### Full pipeline (Colab or Kaggle, GPU)
 
 ```python
 !git clone https://github.com/ASU-MICS-2028/nlp-group-3-codeswitch-asr.git
 %cd nlp-group-3-codeswitch-asr
 !pip install -q -e ".[gpu]"
-import os; os.environ["HF_HOME"] = "/content/hf_cache"   # Kaggle: /kaggle/working/hf_cache
-!git clone --depth 1 https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset data/fisd   # then point --ga_folder at its Ga folder
+import os; os.environ["HF_HOME"] = "/content/hf_cache"     # Kaggle: /kaggle/working/hf_cache
+!git clone --depth 1 https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset data/fisd
 ```
 
-1. **Smoke test (5 min):** `python scripts/finetune.py --mode lora --out runs/smoke --max_steps 20 --kasa_limit 200`
-2. **Baseline:** `python scripts/transcribe.py --model openai/whisper-small --test kasa --limit 500 --out results/base_kasa.jsonl` (repeat with `--test ewe`, and `--test ours`)
-3. **Train:** `python scripts/finetune.py --mode lora --out runs/lora --ga_folder data/fisd/<Ga folder> --bf16` (drop `--bf16` on a T4); then `--mode full --out runs/full`
-4. **Predict:** `scripts/transcribe.py` with `--model runs/lora/final` on each test set
-5. **Text, tagger, LM:** `export_text.py` → add `data/text/en.txt` → `build_lid.py` → `build_lm.py`
-6. **Score:** `python scripts/evaluate.py --pred results/lora_kasa.jsonl --lid results/lid.json --lm results/lm.json --out results/lora_kasa_scores.json`
-7. **Translate:** `python scripts/translate.py --pred results/lora_ours_ee.jsonl --src ewe_Latn --out results/tr_ee.jsonl --gpu`
-8. **Demo:** `MODEL=runs/lora/final python app/app.py`
+| Step | Command |
+|---|---|
+| 1. Smoke test (≈5 min) | `python scripts/finetune.py --mode lora --out runs/smoke --max_steps 20 --kasa_limit 200` |
+| 2. Baseline | `python scripts/transcribe.py --model openai/whisper-small --test kasa --limit 500 --out results/base_kasa.jsonl` |
+| 3. Train LoRA | `python scripts/finetune.py --mode lora --out runs/lora --ga_folder data/fisd/<Ga folder> --bf16` |
+| 4. Train full | `python scripts/finetune.py --mode full --out runs/full --ga_folder data/fisd/<Ga folder> --bf16` |
+| 5. Predict | `python scripts/transcribe.py --model runs/lora/final --test kasa --out results/lora_kasa.jsonl` (also `--test ewe`, `--test ours`) |
+| 6. Text files | `python scripts/export_text.py --ga_folder data/fisd/<Ga folder>` then add `data/text/en.txt` |
+| 7. Tagger + LM | `python scripts/build_lid.py` and `python scripts/build_lm.py` |
+| 8. Score | `python scripts/evaluate.py --pred results/lora_kasa.jsonl --lid results/lid.json --lm results/lm.json --out results/lora_kasa_scores.json` |
+| 9. Translate | `python scripts/translate.py --pred results/lora_ours_ee.jsonl --src ewe_Latn --out results/tr_ee.jsonl --gpu` |
+| 10. Demo | `MODEL=runs/lora/final python app/app.py` (prints a public Gradio link) |
 
-Log every run in [docs/experiments.md](docs/experiments.md). Run `pytest` before pushing.
+> Use `--bf16` on A100/L4 GPUs; leave it off on a T4. Add `--no_repeat 4` to `transcribe.py` to curb Whisper's repetition loops (seen in Prosit 3).
 
-## Data and licences
+## Repository layout
 
-| Data | Licence | Use |
+```text
+nlp-group-3-codeswitch-asr/
+├── src/csasr/
+│   ├── text.py              normalize(): one clean-up for every reference and output (shared contract)
+│   ├── data/sources.py      loaders: KasaSpeech, WAXAL, Financial Inclusion Ga, our recordings
+│   ├── data/mix.py          artificial mixed clips (backup test set)
+│   ├── lid/char_ngram.py    word-level language tagger (character n-grams + Viterbi)
+│   ├── lm/ngram.py          word trigram LM + n-best rescoring
+│   └── eval/metrics.py      WER, CER, WER per language, WER at switch points
+├── scripts/                 finetune · transcribe · export_text · build_lid · build_lm · evaluate · translate
+├── app/app.py               Gradio demo: microphone → transcript, language tags, translation
+├── docs/
+│   ├── roles.md             tasks, owners, deadlines
+│   ├── recording/           recording guide, consent form, 40 role-played sentences
+│   ├── data_statement.md    where the data comes from (Bender & Friedman, 2018)
+│   ├── model_card.md        what the model is for and not for (Mitchell et al., 2019)
+│   └── experiments.md       log of every run
+└── tests/test_core.py       pytest, no GPU needed
+```
+
+## Team
+
+| Member | Role | Owns |
 |---|---|---|
-| KasaSpeech (KNUST Responsible AI Lab) | Apache 2.0 | Train + test (English–Twi) |
-| WAXAL Ewe / Akan (Google and partners) | CC BY 4.0 | Train + test |
-| Financial Inclusion Speech Dataset, Ga (Ashesi & Nokwary) | CC BY 4.0 | Train |
-| Our recordings (English–Ewe, English–Ga) | Consent forms; not shared | Test only |
+| **Henry Kofi Brandoh** | Data & Features Lead | Datasets, recordings and consent, character n-gram tagger, data statement |
+| **Henry Olletey** | Modeling Lead | Whisper fine-tuning (LoRA and full), transcription, n-gram LM rescoring |
+| **Liza Aikins** | Baseline & Evaluation Lead | Zero-shot baseline, scoring, per-language and switch-point analysis, error analysis |
+| **Eugene Sewor** | Interface & Deployment Lead | Demo app, translation, user test, model card |
 
-Audio is never committed to this repository. See [docs/data_statement.md](docs/data_statement.md).
+```mermaid
+gantt
+    title Plan to Friday 18 December, 11:50 pm
+    dateFormat YYYY-MM-DD
+    axisFormat %a %d
+    section Data
+    Downloads + Ga check + recording plan   :a1, 2026-12-15, 1d
+    Recordings + transcripts                :a2, 2026-12-15, 2d
+    section Model
+    Smoke test + baseline                   :b1, 2026-12-15, 1d
+    LoRA fine-tune                          :b2, 2026-12-16, 1d
+    Full fine-tune + n-gram rescoring       :b3, 2026-12-17, 1d
+    section Analysis
+    Tagger + scoring                        :c1, 2026-12-16, 1d
+    Error + switch-point analysis           :c2, 2026-12-17, 1d
+    section Delivery
+    Demo + translation + user test          :d1, 2026-12-17, 1d
+    Report + repo cleanup                   :d2, 2026-12-18, 1d
+```
 
-Research use only. A clinician must review every transcript; see [docs/model_card.md](docs/model_card.md).
+Full task list: [docs/roles.md](docs/roles.md). Run `pytest` before every push.
+
+## Ethics
+
+This is a research prototype, **not a clinical tool**. Every transcript must be reviewed by a clinician. The report's ethical analysis covers six risks, each with what we do and what remains unsolved:
+
+| Risk | Our response |
+|---|---|
+| Consent and privacy | Signed consent; role-played sentences only; recordings private and deleted after grading (Ghana Data Protection Act, 2012) |
+| Unequal performance across languages | WER reported per language, never only one average (Koenecke et al., 2020; Joshi et al., 2020) |
+| Clinical harm and over-trust | Clinician review; error analysis of drug names and numbers |
+| Whose spelling and dialect count | Spelling rules stated; strict and loose WER (Blodgett et al., 2020; Bird, 2020) |
+| Data ownership and credit | Licences followed; data statement and model card (Bender & Friedman, 2018; Mitchell et al., 2019) |
+| Misuse (monitoring conversations) | Research-use release; risk named in the model card (Hovy & Spruit, 2016) |
+
+## Acknowledgements
+
+We build on datasets created by the **KNUST Responsible AI Lab** (KasaSpeech), **Google and its African partners** (WAXAL), and **Ashesi University and Nokwary Technologies** (Financial Inclusion Speech Dataset), and on our own Prosit 3 work on clinical dictation. We thank everyone who recorded speech for our test sets.
+
+<div align="center">
+<sub>ICS554 Natural Language Processing · Ashesi University · Group 3 · 2026</sub>
+</div>
