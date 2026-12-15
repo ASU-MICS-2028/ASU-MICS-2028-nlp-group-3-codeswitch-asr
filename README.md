@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="Animated banner: a speech waveform becomes a transcript with each word tagged by language" width="100%">
+<img src="docs/assets/banner.gif" alt="Animated banner: a patient speaks mixed Twi and English; the words stream onto a draft clinical note, each is tagged with its language, the switch point is marked and an English draft appears for clinician review" width="100%">
 
 # Ghanaian Code-Switched Speech Recognition
 
