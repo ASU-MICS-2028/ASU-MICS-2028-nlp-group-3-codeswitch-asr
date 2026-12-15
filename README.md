@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/banner.gif" alt="Animated banner: a patient speaks mixed Twi and English; the words stream onto a draft clinical note, each is tagged with its language, the switch point is marked and an English draft appears for clinician review" width="100%">
+<img src="docs/assets/banner.gif" alt="Animated process: 1 a patient speaks mixed Twi and English; 2 each spoken word goes into Whisper and drops onto a draft clinical note as text; 3 n-grams tag each word with its language and mark the switch point; 4 an English draft appears for clinician review" width="100%">
 
 # Ghanaian Code-Switched Speech Recognition
 
