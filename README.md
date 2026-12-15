@@ -4,7 +4,7 @@
 
 # Ghanaian Code-Switched Speech Recognition
 
-**Speech recognition for the way Ghanaians actually talk: English mixed with Twi, Ewe and Ga in the same sentence.**
+**Speech recognition for the way Ghanaian patients and clinicians actually talk: English mixed with Twi, Ewe and Ga in the same sentence.**
 
 ICS554 Natural Language Processing · Final Project · Group 3 · Ashesi University · Fall 2026
 
