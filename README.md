@@ -153,8 +153,8 @@ best = argmax  whisper_score + α · lm_logprob + β · number_of_words
 ### Run the tests (no GPU, no downloads)
 
 ```bash
-git clone https://github.com/ASU-MICS-2028/nlp-group-3-codeswitch-asr.git
-cd nlp-group-3-codeswitch-asr
+git clone https://github.com/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr.git
+cd ASU-MICS-2028-nlp-group-3-codeswitch-asr
 pip install -e ".[dev]"
 pytest            # 7 tests: text clean-up, metrics, tagger, n-gram LM, clip mixing
 ```
@@ -162,8 +162,8 @@ pytest            # 7 tests: text clean-up, metrics, tagger, n-gram LM, clip mix
 ### Full pipeline (Colab or Kaggle, GPU)
 
 ```python
-!git clone https://github.com/ASU-MICS-2028/nlp-group-3-codeswitch-asr.git
-%cd nlp-group-3-codeswitch-asr
+!git clone https://github.com/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr.git
+%cd ASU-MICS-2028-nlp-group-3-codeswitch-asr
 !pip install -q -e ".[gpu]"
 import os; os.environ["HF_HOME"] = "/content/hf_cache"     # Kaggle: /kaggle/working/hf_cache
 !git clone --depth 1 https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset data/fisd
@@ -187,7 +187,7 @@ import os; os.environ["HF_HOME"] = "/content/hf_cache"     # Kaggle: /kaggle/wor
 ## Repository layout
 
 ```text
-nlp-group-3-codeswitch-asr/
+ASU-MICS-2028-nlp-group-3-codeswitch-asr/
 ├── src/csasr/
 │   ├── text.py              normalize(): one clean-up for every reference and output (shared contract)
 │   ├── data/sources.py      loaders: KasaSpeech, WAXAL, Financial Inclusion Ga, our recordings
