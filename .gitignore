@@ -1,0 +1,20 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+.DS_Store
+.env
+
+# Data and models stay out of git (size and licences: never push the Ewe audio)
+/data/
+/runs/
+hf_cache/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.arpa
+*.bin
+results/*.jsonl
+results/lid.json
+results/lm.json

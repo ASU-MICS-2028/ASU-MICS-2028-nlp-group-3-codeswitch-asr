@@ -1,0 +1,95 @@
+"""Load every dataset into the same shape: columns audio, text, lang, source.
+
+lang is the language label of the clip: "en-tw" (mixed), "ee" (Ewe), "gaa" (Ga), "en-ee", "en-gaa".
+
+Run on Kaggle / Colab with HF_HOME pointing to a writable folder, e.g.
+    import os; os.environ["HF_HOME"] = "/kaggle/working/hf_cache"
+(Prosit 3 lesson: the default cache folder on Kaggle is read-only.)
+"""
+import csv
+import glob
+import os
+
+from datasets import Audio, Dataset, concatenate_datasets, load_dataset
+
+KASA = "ghanaopenai/Ghana_English-Twi_Code-switching_Speech"
+WAXAL = "google/WaxalNLP"
+SR = 16_000
+TEXT_CANDIDATES = ["transcript", "transcription", "text", "sentence", "Transcription"]
+
+
+def _text_column(ds):
+    for name in TEXT_CANDIDATES:
+        if name in ds.column_names:
+            return name
+    raise ValueError(f"No text column found in {ds.column_names}")
+
+
+def _standard(ds, lang, source):
+    """Keep audio + text, add lang/source, resample to 16 kHz, drop empty transcripts."""
+    text_col = _text_column(ds)
+    ds = ds.rename_column(text_col, "text") if text_col != "text" else ds
+    ds = ds.select_columns(["audio", "text"])
+    ds = ds.filter(lambda t: bool(t and t.strip()), input_columns=["text"])
+    ds = ds.add_column("lang", [lang] * len(ds)).add_column("source", [source] * len(ds))
+    return ds.cast_column("audio", Audio(sampling_rate=SR))
+
+
+def kasaspeech(split, limit=None):
+    """English-Twi code-switched speech. split: train | validation | test."""
+    ds = load_dataset(KASA, split=split)
+    if "error" in ds.column_names:  # rows the creators flagged as problematic
+        ds = ds.filter(lambda e: not e, input_columns=["error"])
+    if limit:
+        ds = ds.shuffle(seed=42).select(range(min(limit, len(ds))))
+    return _standard(ds, "en-tw", "kasaspeech")
+
+
+def waxal(lang, split, limit=None):
+    """WAXAL natural speech. lang: 'ewe' or 'aka'. split: train | validation | test."""
+    ds = load_dataset(WAXAL, f"{lang}_asr", split=split)
+    if limit:
+        ds = ds.shuffle(seed=42).select(range(min(limit, len(ds))))
+    return _standard(ds, {"ewe": "ee", "aka": "tw"}[lang], f"waxal-{lang}")
+
+
+def folder_csv(folder, lang, source, audio_col=None, text_col=None):
+    """Audio files + a CSV of transcripts in a local folder.
+    Used for the Financial Inclusion Ga data (clone github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset)
+    and for our own recordings (docs/recording/). Column names are guessed if not given."""
+    csv_files = glob.glob(os.path.join(folder, "**", "*.csv"), recursive=True)
+    if not csv_files:
+        raise FileNotFoundError(f"No CSV in {folder}")
+    paths, texts = [], []
+    for path in csv_files:
+        with open(path, encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        if not rows:
+            continue
+        cols = rows[0].keys()
+        a_col = audio_col or next((c for c in cols if any(k in c.lower() for k in ("audio", "file", "path", "wav"))), None)
+        t_col = text_col or next((c for c in cols if any(k in c.lower() for k in ("transcri", "text", "sentence"))), None)
+        if not a_col or not t_col:
+            print(f"skip {path}: columns {list(cols)}")
+            continue
+        for r in rows:
+            audio = r[a_col]
+            if not os.path.isabs(audio):
+                audio = os.path.join(os.path.dirname(path), audio)
+            if os.path.exists(audio) and r[t_col].strip():
+                paths.append(audio)
+                texts.append(r[t_col])
+    ds = Dataset.from_dict({"audio": paths, "text": texts, "lang": [lang] * len(paths),
+                            "source": [source] * len(paths)})
+    return ds.cast_column("audio", Audio(sampling_rate=SR))
+
+
+def training_mix(kasa_limit=20000, ewe_limit=6000, ga_folder=None, ga_limit=6000):
+    """The training set: KasaSpeech (mixed) + Ewe + Ga on their own."""
+    parts = [kasaspeech("train", kasa_limit), waxal("ewe", "train", ewe_limit)]
+    if ga_folder:
+        ga = folder_csv(ga_folder, "gaa", "fisd-ga")
+        if ga_limit and len(ga) > ga_limit:
+            ga = ga.shuffle(seed=42).select(range(ga_limit))
+        parts.append(ga)
+    return concatenate_datasets(parts).shuffle(seed=42)

@@ -1,0 +1,70 @@
+"""Transcribe a test set and save the top-N guesses per clip (for n-gram rescoring later).
+
+    python scripts/transcribe.py --model openai/whisper-small --test kasa --out results/baseline_kasa.jsonl
+    python scripts/transcribe.py --model runs/lora/final --test kasa --out results/lora_kasa.jsonl
+    python scripts/transcribe.py --model runs/lora/final --test ewe --out results/lora_ewe.jsonl
+    python scripts/transcribe.py --model runs/lora/final --test ours --ours_folder data/recordings/en-ee ...
+
+Each output line: {"id", "lang", "source", "ref", "hyp", "nbest": [[text, score], ...]}
+score = the sequence log-probability Whisper gives that guess.
+"""
+import argparse
+import json
+
+import torch
+from transformers import WhisperForConditionalGeneration, WhisperProcessor
+
+from csasr.data.sources import folder_csv, kasaspeech, waxal
+
+
+def load_test(a):
+    if a.test == "kasa":
+        return kasaspeech("test", a.limit)
+    if a.test in ("ewe", "aka"):
+        return waxal(a.test, "test", a.limit)
+    if a.test == "ours":
+        return folder_csv(a.ours_folder, a.ours_lang, "ours")
+    raise ValueError(a.test)
+
+
+def main(a):
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    processor = WhisperProcessor.from_pretrained(a.model)
+    model = WhisperForConditionalGeneration.from_pretrained(a.model).to(device).eval()
+    if device == "cuda":
+        model = model.half()
+    ds = load_test(a)
+    with open(a.out, "w", encoding="utf-8") as f:
+        for start in range(0, len(ds), a.batch):
+            rows = ds[start:start + a.batch]
+            arrays = [x["array"] for x in rows["audio"]]
+            feats = processor.feature_extractor(arrays, sampling_rate=16_000, return_tensors="pt").input_features
+            feats = feats.to(device, dtype=model.dtype)
+            with torch.no_grad():
+                out = model.generate(feats, language="english", task="transcribe", num_beams=a.beams,
+                                     num_return_sequences=a.nbest, max_new_tokens=225,
+                                     no_repeat_ngram_size=a.no_repeat, return_dict_in_generate=True,
+                                     output_scores=True)
+            texts = processor.batch_decode(out.sequences, skip_special_tokens=True)
+            scores = out.sequences_scores.tolist() if out.sequences_scores is not None else [0.0] * len(texts)
+            for k in range(len(arrays)):
+                group = list(zip(texts[k * a.nbest:(k + 1) * a.nbest], scores[k * a.nbest:(k + 1) * a.nbest]))
+                f.write(json.dumps({"id": start + k, "lang": rows["lang"][k], "source": rows["source"][k],
+                                    "ref": rows["text"][k], "hyp": group[0][0].strip(),
+                                    "nbest": [[t.strip(), s] for t, s in group]}, ensure_ascii=False) + "\n")
+            print(f"{min(start + a.batch, len(ds))}/{len(ds)}", flush=True)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--model", required=True)
+    p.add_argument("--test", choices=["kasa", "ewe", "aka", "ours"], required=True)
+    p.add_argument("--ours_folder")
+    p.add_argument("--ours_lang", default="en-ee")
+    p.add_argument("--out", required=True)
+    p.add_argument("--limit", type=int, default=None)
+    p.add_argument("--batch", type=int, default=8)
+    p.add_argument("--beams", type=int, default=5)
+    p.add_argument("--nbest", type=int, default=5)
+    p.add_argument("--no_repeat", type=int, default=0, help="e.g. 4 to curb repetition loops (Prosit 3)")
+    main(p.parse_args())
