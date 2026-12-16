@@ -18,6 +18,15 @@ from collections import Counter
 from ..text import words as norm_words
 
 
+def languages_for(label):
+    """Languages to choose between for a clip label such as "en-tw", "en-ga" or "ee".
+
+    A single-language clip also allows English, for borrowed English words.
+    """
+    parts = ["gaa" if p == "ga" else p for p in label.split("-")]
+    return sorted(set(parts) | {"en"})
+
+
 def char_ngrams(word, n_max=3):
     padded = f"<{word}>"
     grams = []
@@ -61,11 +70,18 @@ class CharNgramTagger:
         """Best language for one word, ignoring context."""
         return max(self.languages, key=lambda lang: self.word_score(word, lang))
 
-    def tag(self, tokens):
-        """Best language for each word, using a Viterbi search with a switch penalty."""
+    def tag(self, tokens, languages=None):
+        """Best language for each word, using a Viterbi search with a switch penalty.
+
+        languages limits the choice, e.g. ["en", "tw"] when the clip is known to be English-Twi.
+        """
         if not tokens:
             return []
         langs = self.languages
+        if languages is not None:
+            langs = [lang for lang in langs if lang in languages]
+            if not langs:
+                raise ValueError(f"tagger knows none of {languages}")
         best = {lang: self.word_score(tokens[0], lang) for lang in langs}
         back = []
         for word in tokens[1:]:

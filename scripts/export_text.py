@@ -9,11 +9,16 @@ Writes:
     data/text/ee.txt           WAXAL Ewe transcripts
     data/text/gaa.txt          Financial Inclusion Ga transcripts (only with --ga_folder)
 
+If you only have the Ga data.csv (no audio), this writes gaa.txt alone and skips the downloads:
+
+    python scripts/export_text.py --ga_csv path/to/10p/data.csv path/to/90p/data.csv
+
 Laptop-safe: it reads ONLY the text column of each Parquet file straight from Hugging Face,
 so the audio is never downloaded (a few MB instead of many GB).
 English text for the tagger (en.txt) is added separately; keep it out of mixed_en_tw.txt.
 """
 import argparse
+import csv
 import os
 
 import pyarrow.parquet as pq
@@ -55,11 +60,28 @@ def write(path, lines):
     print("wrote", path, kept)
 
 
+def read_csv_transcripts(path):
+    """Transcripts from a data.csv, without needing the audio files it points to.
+    The Financial Inclusion files are tab-separated despite their name."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        tabs = "\t" in f.readline()
+        f.seek(0)
+        reader = csv.DictReader(f, delimiter="\t" if tabs else ",")
+        col = next((c for c in reader.fieldnames or [] if "transcri" in c.lower()), None)
+        if col is None:
+            raise ValueError(f"No transcription column in {path}: {reader.fieldnames}")
+        return [row[col] for row in reader]
+
+
 def main(a):
     os.makedirs(a.out, exist_ok=True)
+    if a.ga_csv:
+        lines = [line for path in a.ga_csv for line in read_csv_transcripts(path)]
+        write(os.path.join(a.out, "gaa.txt"), lines)
+        return
     write(os.path.join(a.out, "mixed_en_tw.txt"), read_text_column(KASA))
     for cfg, lang in (("aka", "tw"), ("ewe", "ee")):
-        write(os.path.join(a.out, f"{lang}.txt"), read_text_column(WAXAL, (f"{cfg}_asr",)))
+        write(os.path.join(a.out, f"{lang}.txt"), read_text_column(WAXAL, (f"ASR/{cfg}/",)))
     if a.ga_folder:
         from csasr.data.sources import folder_csv  # needs `datasets` (pip install -e ".[gpu]")
         write(os.path.join(a.out, "gaa.txt"), folder_csv(a.ga_folder, "gaa", "fisd-ga")["text"])
@@ -68,5 +90,6 @@ def main(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--ga_folder")
+    p.add_argument("--ga_csv", nargs="+", help="Ga data.csv file(s) only, no audio needed")
     p.add_argument("--out", default="data/text")
     main(p.parse_args())

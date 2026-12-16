@@ -12,7 +12,7 @@ import argparse
 import json
 
 from csasr.eval.metrics import cer, switch_point_wer, wer, wer_by_language
-from csasr.lid.char_ngram import CharNgramTagger
+from csasr.lid.char_ngram import CharNgramTagger, languages_for
 from csasr.lm.ngram import TrigramLM, rescore
 from csasr.text import words
 
@@ -44,7 +44,8 @@ def main(a):
     refs = [r["ref"] for r in rows]
     hyps = [r["hyp"] for r in rows]
     tagger = CharNgramTagger.load(a.lid) if a.lid else None
-    tags = [tagger.tag(words(r)) if tagger else ["?"] * len(words(r)) for r in refs]
+    tags = [tagger.tag(words(r["ref"]), languages_for(r["lang"]) if r.get("lang") else None)
+            if tagger else ["?"] * len(words(r["ref"])) for r in rows]
 
     report = {"file": a.pred, "clips": len(rows), "plain": scores(refs, hyps, tags)}
     if a.lm:

@@ -3,7 +3,7 @@ import numpy as np
 
 from csasr.data.mix import join
 from csasr.eval.metrics import align, switch_point_wer, wer, wer_by_language
-from csasr.lid.char_ngram import CharNgramTagger
+from csasr.lid.char_ngram import CharNgramTagger, languages_for
 from csasr.lm.ngram import TrigramLM, rescore
 from csasr.text import fold_letters, normalize
 
@@ -46,6 +46,8 @@ def test_char_ngram_tagger():
     tags = tagger.tag("me tirim yɛ me ya since yesterday".split())
     assert tags[:3] == ["tw", "tw", "tw"]
     assert tags[-1] == "en"
+    assert set(tagger.tag(["me", "since"], ["tw"])) == {"tw"}
+    assert languages_for("en-ga") == ["en", "gaa"]
 
 
 def test_ngram_lm_prefers_real_words():

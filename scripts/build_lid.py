@@ -5,7 +5,8 @@ Text for each language (one sentence per line) goes in data/text/<lang>.txt:
     tw.txt  - Twi   (WAXAL Akan / Financial Inclusion Twi transcripts)
     ee.txt  - Ewe   (WAXAL Ewe transcripts)
     gaa.txt - Ga    (Financial Inclusion Ga transcripts)
-scripts/export_text.py writes these files from the datasets.
+scripts/export_text.py writes tw/ee/gaa and scripts/export_english.py writes en.txt.
+Other files (mixed_en_tw.txt) are ignored, and repeated sentences are counted once.
 
     python scripts/build_lid.py --text_dir data/text --out results/lid.json
 """
@@ -16,15 +17,20 @@ import random
 from csasr.lid.char_ngram import CharNgramTagger
 from csasr.text import words
 
+LANGUAGES = ("en", "tw", "ee", "gaa")
+
 
 def main(a):
     train, held = {}, {}
-    for name in sorted(os.listdir(a.text_dir)):
-        if not name.endswith(".txt"):
+    for lang in LANGUAGES:
+        path = os.path.join(a.text_dir, f"{lang}.txt")
+        if not os.path.exists(path):
+            print(f"WARNING: no {path}, the tagger will not know '{lang}'")
             continue
-        lang = name[:-4]
-        with open(os.path.join(a.text_dir, name), encoding="utf-8") as f:
-            lines = [l.strip() for l in f if l.strip()]
+        with open(path, encoding="utf-8") as f:
+            # compare cleaned text, so a test sentence cannot also be in training
+            lines = list(dict.fromkeys(" ".join(words(l)) for l in f))
+        lines = [l for l in lines if l]
         random.Random(0).shuffle(lines)
         cut = max(1, len(lines) // 10)
         held[lang], train[lang] = lines[:cut], lines[cut:]
