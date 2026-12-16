@@ -12,6 +12,7 @@ dependencies = ["numpy"]
 [project.optional-dependencies]
 gpu = ["torch", "torchaudio", "transformers>=4.44", "datasets>=2.20", "peft", "accelerate",
        "soundfile", "librosa", "sacrebleu", "sentencepiece", "gradio"]
+text = ["huggingface_hub", "pyarrow"]
 dev = ["pytest"]
 
 [tool.setuptools.packages.find]
