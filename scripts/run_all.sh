@@ -6,14 +6,14 @@
 # Re-running skips finished models and predictions (resumes after a Colab disconnect) but re-scores everything.
 set -x
 B=$(python -c "import torch; print('--bf16' if torch.cuda.is_bf16_supported() else '')")
-T="--no_repeat 4 --batch 4"  # 4 clips x 5 beams fits in 24 GB
+T="--no_repeat 4 --batch 8"  # 8 clips x 5 beams fits in 24 GB (16 does not)
 
 predict() {  # $1 = model, $2 = name used in results/
   if [ ! -s results/$2_ours_ga.jsonl ]; then
-  python scripts/transcribe.py --model "$1" --test kasa --limit 1000 $T --out results/$2_kasa.jsonl
-  python scripts/transcribe.py --model "$1" --test kasa_dev --limit 300 $T --out results/$2_kasa_dev.jsonl
-  python scripts/transcribe.py --model "$1" --test ewe --limit 500 $T --out results/$2_ewe.jsonl
-  python scripts/transcribe.py --model "$1" --test ga --limit 500 $T --out results/$2_ga.jsonl
+  python scripts/transcribe.py --model "$1" --test kasa --limit 500 $T --out results/$2_kasa.jsonl
+  python scripts/transcribe.py --model "$1" --test kasa_dev --limit 200 $T --out results/$2_kasa_dev.jsonl
+  python scripts/transcribe.py --model "$1" --test ewe --limit 300 $T --out results/$2_ewe.jsonl
+  python scripts/transcribe.py --model "$1" --test ga --limit 300 $T --out results/$2_ga.jsonl
   python scripts/transcribe.py --model "$1" --test ours --ours_folder data/recordings/en-ga --ours_lang en-ga $T \
     --out results/$2_ours_ga.jsonl
   fi
