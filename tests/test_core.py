@@ -63,3 +63,17 @@ def test_join_clips():
     out = join(a, b, pause_s=0.5)
     assert len(out["array"]) == 16000 + 8000 + 8000
     assert out["text"] == "I have fever me tirim yɛ me ya"
+
+
+def test_folder_csv_reads_financial_inclusion_layout(tmp_path):
+    """Tab-separated data.csv whose paths start with two folders that do not exist locally."""
+    import pytest
+    pytest.importorskip("datasets")
+    from csasr.data.sources import folder_csv
+    (tmp_path / "audios").mkdir()
+    (tmp_path / "audios" / "GaFm21-x.ogg").write_bytes(b"")
+    (tmp_path / "data.csv").write_text("Audio Filepath\tTranscription\tTranslation\n"
+                                       "a/b/audios/GaFm21-x.ogg\tmiyɛ\tI am\n"
+                                       "a/b/audios/missing.ogg\tfoo\tbar\n", encoding="utf-8")
+    ds = folder_csv(str(tmp_path), "gaa", "fisd-ga")
+    assert ds["text"] == ["miyɛ"]

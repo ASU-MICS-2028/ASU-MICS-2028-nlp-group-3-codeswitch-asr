@@ -60,10 +60,14 @@ def folder_csv(folder, lang, source, audio_col=None, text_col=None):
     csv_files = glob.glob(os.path.join(folder, "**", "*.csv"), recursive=True)
     if not csv_files:
         raise FileNotFoundError(f"No CSV in {folder}")
+    # Find audio by file name: Financial Inclusion paths start with two folders that do not exist locally.
+    by_name = {f: os.path.join(d, f) for d, _, files in os.walk(folder) for f in files}
     paths, texts = [], []
     for path in csv_files:
-        with open(path, encoding="utf-8") as f:
-            rows = list(csv.DictReader(f))
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            tabs = "\t" in f.readline()  # Financial Inclusion data.csv files are tab-separated
+            f.seek(0)
+            rows = list(csv.DictReader(f, delimiter="\t" if tabs else ","))
         if not rows:
             continue
         cols = rows[0].keys()
@@ -72,13 +76,15 @@ def folder_csv(folder, lang, source, audio_col=None, text_col=None):
         if not a_col or not t_col:
             print(f"skip {path}: columns {list(cols)}")
             continue
+        missing = 0
         for r in rows:
-            audio = r[a_col]
-            if not os.path.isabs(audio):
-                audio = os.path.join(os.path.dirname(path), audio)
-            if os.path.exists(audio) and r[t_col].strip():
+            audio = by_name.get(os.path.basename(r[a_col].strip().replace("\\", "/")))
+            if audio and (r[t_col] or "").strip():
                 paths.append(audio)
                 texts.append(r[t_col])
+            elif not audio:
+                missing += 1
+        print(f"{path}: {len(rows) - missing}/{len(rows)} rows have audio")
     ds = Dataset.from_dict({"audio": paths, "text": texts, "lang": [lang] * len(paths),
                             "source": [source] * len(paths)})
     return ds.cast_column("audio", Audio(sampling_rate=SR))

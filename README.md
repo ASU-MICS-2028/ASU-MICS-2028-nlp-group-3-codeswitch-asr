@@ -161,6 +161,8 @@ pytest            # 7 tests: text clean-up, metrics, tagger, n-gram LM, clip mix
 
 ### Full pipeline (Colab or Kaggle, GPU)
 
+Group workspace: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr/blob/main/notebooks/colab.ipynb) (setup + one section per role; outputs saved to the shared `CSASR` Drive folder).
+
 ```python
 !git clone https://github.com/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr.git
 %cd ASU-MICS-2028-nlp-group-3-codeswitch-asr
