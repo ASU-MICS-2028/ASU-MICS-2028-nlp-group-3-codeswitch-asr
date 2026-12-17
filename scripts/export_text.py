@@ -20,6 +20,7 @@ English text for the tagger (en.txt) is added separately; keep it out of mixed_e
 import argparse
 import csv
 import os
+import random
 
 import pyarrow.parquet as pq
 from huggingface_hub import HfFileSystem
@@ -28,6 +29,7 @@ from huggingface_hub import HfFileSystem
 KASA = "ghanaopenai/Ghana_English-Twi_Code-switching_Speech"
 WAXAL = "google/WaxalNLP"
 GA = "ghanaopenai/ga-multispeaker-speech-text-20k"
+GA_TEXT = "ghananlpcommunity/english-ga-sentence-pairs-400k"  # varied Ga sentences (CC BY-NC 4.0)
 
 TEXT_COLUMNS = ("transcript", "transcription", "text", "sentence", "Transcription")
 
@@ -74,20 +76,28 @@ def read_csv_transcripts(path):
         return [row[col] for row in reader]
 
 
+def more_ga(n=15000):
+    """The Financial Inclusion Ga data has only ~130 distinct sentences: too few for the tagger.
+    Add n varied Ga sentences (same size as en.txt)."""
+    with HfFileSystem().open(f"datasets/{GA_TEXT}/data/train-00000-of-00001.parquet", "rb") as fh:
+        lines = pq.ParquetFile(fh).read(columns=["gaa"]).column("gaa").to_pylist()
+    return random.Random(0).sample(lines, n)
+
+
 def main(a):
     os.makedirs(a.out, exist_ok=True)
     if a.ga_csv:
         lines = [line for path in a.ga_csv for line in read_csv_transcripts(path)]
-        write(os.path.join(a.out, "gaa.txt"), lines)
+        write(os.path.join(a.out, "gaa.txt"), lines + more_ga())
         return
     write(os.path.join(a.out, "mixed_en_tw.txt"), read_text_column(KASA))
     for cfg, lang in (("aka", "tw"), ("ewe", "ee")):
         write(os.path.join(a.out, f"{lang}.txt"), read_text_column(WAXAL, (f"ASR/{cfg}/",)))
     if not a.ga_folder:  # Financial Inclusion Ga transcripts from Hugging Face
-        write(os.path.join(a.out, "gaa.txt"), read_text_column(GA))
+        write(os.path.join(a.out, "gaa.txt"), read_text_column(GA) + more_ga())
     else:
         from csasr.data.sources import folder_csv  # needs `datasets` (pip install -e ".[gpu]")
-        write(os.path.join(a.out, "gaa.txt"), folder_csv(a.ga_folder, "gaa", "fisd-ga")["text"])
+        write(os.path.join(a.out, "gaa.txt"), folder_csv(a.ga_folder, "gaa", "fisd-ga")["text"] + more_ga())
 
 
 if __name__ == "__main__":
