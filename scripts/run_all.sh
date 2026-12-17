@@ -6,7 +6,7 @@
 # Re-running skips finished models and predictions (resumes after a Colab disconnect) but re-scores everything.
 set -x
 B=$(python -c "import torch; print('--bf16' if torch.cuda.is_bf16_supported() else '')")
-T="--no_repeat 4 --batch 16"
+T="--no_repeat 4 --batch 4"  # 4 clips x 5 beams fits in 24 GB
 
 predict() {  # $1 = model, $2 = name used in results/
   if [ ! -s results/$2_ours_ga.jsonl ]; then
