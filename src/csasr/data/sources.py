@@ -14,6 +14,7 @@ from datasets import Audio, Dataset, concatenate_datasets, load_dataset
 
 KASA = "ghanaopenai/Ghana_English-Twi_Code-switching_Speech"
 WAXAL = "google/WaxalNLP"
+GA = "ghanaopenai/ga-multispeaker-speech-text-20k"  # Financial Inclusion Ga, repackaged on Hugging Face (CC BY-NC 4.0)
 SR = 16_000
 TEXT_CANDIDATES = ["transcript", "transcription", "text", "sentence", "Transcription"]
 
@@ -47,10 +48,20 @@ def kasaspeech(split, limit=None):
 
 def waxal(lang, split, limit=None):
     """WAXAL natural speech. lang: 'ewe' or 'aka'. split: train | validation | test."""
-    ds = load_dataset(WAXAL, f"{lang}_asr", split=split)
+    # Read only this split's files: the config also holds ~100 unlabeled shards that take 25 min to download.
+    files = f"hf://datasets/{WAXAL}/data/ASR/{lang}/{lang}-{split}-*.parquet"
+    ds = load_dataset("parquet", data_files=files, split="train")
     if limit:
         ds = ds.shuffle(seed=42).select(range(min(limit, len(ds))))
     return _standard(ds, {"ewe": "ee", "aka": "tw"}[lang], f"waxal-{lang}")
+
+
+def ga(split, limit=None):
+    """Financial Inclusion Ga speech from Hugging Face. split: train | test."""
+    ds = load_dataset(GA, split=split)
+    if limit:
+        ds = ds.shuffle(seed=42).select(range(min(limit, len(ds))))
+    return _standard(ds, "gaa", "fisd-ga")
 
 
 def folder_csv(folder, lang, source, audio_col=None, text_col=None):
@@ -93,9 +104,11 @@ def folder_csv(folder, lang, source, audio_col=None, text_col=None):
 def training_mix(kasa_limit=20000, ewe_limit=6000, ga_folder=None, ga_limit=6000):
     """The training set: KasaSpeech (mixed) + Ewe + Ga on their own."""
     parts = [kasaspeech("train", kasa_limit), waxal("ewe", "train", ewe_limit)]
-    if ga_folder:
-        ga = folder_csv(ga_folder, "gaa", "fisd-ga")
-        if ga_limit and len(ga) > ga_limit:
-            ga = ga.shuffle(seed=42).select(range(ga_limit))
-        parts.append(ga)
+    if ga_folder:  # local copy of the Financial Inclusion Ga data
+        g = folder_csv(ga_folder, "gaa", "fisd-ga")
+        if ga_limit and len(g) > ga_limit:
+            g = g.shuffle(seed=42).select(range(ga_limit))
+        parts.append(g)
+    elif ga_limit:  # same data from Hugging Face
+        parts.append(ga("train", ga_limit))
     return concatenate_datasets(parts).shuffle(seed=42)

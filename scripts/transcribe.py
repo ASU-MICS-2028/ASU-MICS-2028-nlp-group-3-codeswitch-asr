@@ -14,7 +14,7 @@ import json
 import torch
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
-from csasr.data.sources import folder_csv, kasaspeech, waxal
+from csasr.data.sources import folder_csv, ga, kasaspeech, waxal
 
 
 def load_test(a):
@@ -22,6 +22,8 @@ def load_test(a):
         return kasaspeech("test", a.limit)
     if a.test in ("ewe", "aka"):
         return waxal(a.test, "test", a.limit)
+    if a.test == "ga":
+        return ga("test", a.limit)
     if a.test == "ours":
         return folder_csv(a.ours_folder, a.ours_lang, "ours")
     raise ValueError(a.test)
@@ -58,7 +60,7 @@ def main(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True)
-    p.add_argument("--test", choices=["kasa", "ewe", "aka", "ours"], required=True)
+    p.add_argument("--test", choices=["kasa", "ewe", "aka", "ga", "ours"], required=True)
     p.add_argument("--ours_folder")
     p.add_argument("--ours_lang", default="en-ee")
     p.add_argument("--out", required=True)

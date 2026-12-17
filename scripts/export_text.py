@@ -27,6 +27,7 @@ from huggingface_hub import HfFileSystem
 # Same dataset names as csasr/data/sources.py (not imported here, so the laptop does not need `datasets`)
 KASA = "ghanaopenai/Ghana_English-Twi_Code-switching_Speech"
 WAXAL = "google/WaxalNLP"
+GA = "ghanaopenai/ga-multispeaker-speech-text-20k"
 
 TEXT_COLUMNS = ("transcript", "transcription", "text", "sentence", "Transcription")
 
@@ -82,7 +83,9 @@ def main(a):
     write(os.path.join(a.out, "mixed_en_tw.txt"), read_text_column(KASA))
     for cfg, lang in (("aka", "tw"), ("ewe", "ee")):
         write(os.path.join(a.out, f"{lang}.txt"), read_text_column(WAXAL, (f"ASR/{cfg}/",)))
-    if a.ga_folder:
+    if not a.ga_folder:  # Financial Inclusion Ga transcripts from Hugging Face
+        write(os.path.join(a.out, "gaa.txt"), read_text_column(GA))
+    else:
         from csasr.data.sources import folder_csv  # needs `datasets` (pip install -e ".[gpu]")
         write(os.path.join(a.out, "gaa.txt"), folder_csv(a.ga_folder, "gaa", "fisd-ga")["text"])
 
