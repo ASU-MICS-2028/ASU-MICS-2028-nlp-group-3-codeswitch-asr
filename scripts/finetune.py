@@ -12,6 +12,8 @@ The final model (LoRA merged in) is saved to <out>/final.
 """
 import argparse
 
+from datasets import Audio
+
 from transformers import (Seq2SeqTrainer, Seq2SeqTrainingArguments, WhisperForConditionalGeneration,
                           WhisperProcessor)
 
@@ -50,9 +52,21 @@ class Collator:
         return batch
 
 
-def short_enough(ds):
-    """Drop clips longer than Whisper's 30 s window."""
-    return ds.filter(lambda a: len(a["array"]) <= MAX_SECONDS * 16_000, input_columns=["audio"])
+def short_enough(ds, workers=8):
+    """Drop clips longer than Whisper's 30 s window, and clips that cannot be decoded (a corrupt clip crashes training)."""
+    audio = Audio(sampling_rate=16_000)
+
+    def ok(a):
+        try:
+            return len(audio.decode_example(a)["array"]) <= MAX_SECONDS * 16_000
+        except Exception:
+            return False
+
+    ds = ds.cast_column("audio", Audio(sampling_rate=16_000, decode=False))
+    before = len(ds)
+    ds = ds.filter(ok, input_columns=["audio"], num_proc=workers)
+    print(f"kept {len(ds)}/{before} clips", flush=True)
+    return ds.cast_column("audio", audio)
 
 
 def main(a):
