@@ -20,6 +20,8 @@ from csasr.data.sources import folder_csv, ga, kasaspeech, waxal
 def load_test(a):
     if a.test == "kasa":
         return kasaspeech("test", a.limit)
+    if a.test == "kasa_dev":  # for tuning the n-gram LM weights (evaluate.py --tune_on)
+        return kasaspeech("validation", a.limit)
     if a.test in ("ewe", "aka"):
         return waxal(a.test, "test", a.limit)
     if a.test == "ga":
@@ -60,7 +62,7 @@ def main(a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--model", required=True)
-    p.add_argument("--test", choices=["kasa", "ewe", "aka", "ga", "ours"], required=True)
+    p.add_argument("--test", choices=["kasa", "kasa_dev", "ewe", "aka", "ga", "ours"], required=True)
     p.add_argument("--ours_folder")
     p.add_argument("--ours_lang", default="en-ee")
     p.add_argument("--out", required=True)

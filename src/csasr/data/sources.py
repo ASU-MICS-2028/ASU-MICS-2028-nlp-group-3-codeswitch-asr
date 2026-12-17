@@ -58,7 +58,7 @@ def waxal(lang, split, limit=None):
 
 def ga(split, limit=None):
     """Financial Inclusion Ga speech from Hugging Face. split: train | test."""
-    ds = load_dataset(GA, split=split)
+    ds = load_dataset(GA, split=split).rename_column("audio_path", "audio")  # holds the audio itself
     if limit:
         ds = ds.shuffle(seed=42).select(range(min(limit, len(ds))))
     return _standard(ds, "gaa", "fisd-ga")
