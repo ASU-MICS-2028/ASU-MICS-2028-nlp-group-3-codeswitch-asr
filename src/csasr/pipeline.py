@@ -11,7 +11,7 @@ from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
 from csasr.complaints import ENGINES
 from csasr.lid.char_ngram import CharNgramTagger, languages_for
-from csasr.mt import Translator, language_spans, translate_spans
+from csasr.mt import WHOLE_SENTENCE, Translator, language_spans, translate_spans
 from csasr.text import words
 
 SR = 16_000
@@ -84,8 +84,10 @@ class Pipeline:
         if not spans:
             return result
         try:  # a missing translation model must not cost the clinician the transcript
-            translated = translate_spans(self.translator(languages_for(pair)[-1]), spans)
-            result["english"] = " ".join(e for _, _, e in translated)
+            lang = languages_for(pair)[-1]
+            translated = translate_spans(self.translator(lang), spans)  # per span: complaints keep their own words
+            result["english"] = (self.translator(lang)([text])[0] if lang in WHOLE_SENTENCE
+                                 else " ".join(e for _, _, e in translated))
         except Exception as e:
             result["complaints_error"] = f"English draft unavailable ({type(e).__name__})"
             translated = [(l, s, s) for l, s in spans]

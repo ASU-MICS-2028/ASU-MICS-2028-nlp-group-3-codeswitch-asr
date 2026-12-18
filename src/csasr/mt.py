@@ -11,6 +11,10 @@ from csasr.lid.char_ngram import languages_for
 from csasr.text import words
 
 NLLB = "facebook/nllb-200-distilled-600M"
+# The English draft is translated whole for these languages and span by span for the rest (Ga). Measured on our
+# recordings (chrF, reference transcripts): Ga with OPUS-MT 21.0 whole vs 50.1 by span (it garbles the English half);
+# Twi with NLLB-200 63.4 whole vs 50.1 by span (NLLB copes with mixed Twi-English and needs the context).
+WHOLE_SENTENCE = {"tw", "ee"}
 MODELS = {"tw": (NLLB, "twi_Latn"), "ee": (NLLB, "ewe_Latn"), "gaa": (os.environ.get("GA_MT", "Helsinki-NLP/opus-mt-gaa-en"), None)}
 # GA_MT: a local copy of the Ga model. Its Hub repo only has an old-format pytorch_model.bin, which
 # torch 2.6+ refuses to load; Hugging Face's converted model.safetensors is only fetched when online.

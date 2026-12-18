@@ -113,6 +113,22 @@ Other numbers:
   | Full fine-tuning transcript | 17.0 | 39.6 | – |
   | LoRA + Ga Bible transcript | 18.1 | **40.3** | – |
 
+## 4a. Second test set: English–Twi clinical recordings (Liza)
+
+Liza recorded the same role-played clinic sentences in English–Twi (23 clips: patient sentences 1–10 and 12, sentence 3 twice; doctor sentences 15–25; one speaker; private, `data/recordings/en-tw/`). Same sentences as Henry K's English–Ga set, so the two pairs can be compared on identical clinical content.
+
+| Our clinical recordings | Zero-shot WER | LoRA WER | Paired test |
+|---|---|---|---|
+| English–Twi (trained pair, 23 clips) | 76.4 [62.7, 90.1] | **35.4** [27.7, 43.2] | −41.0 points, P = 1.00 |
+| English–Ga (unseen pair, 25 clips) | 70.4 [60.5, 81.2] | 58.6 [49.1, 69.5] | −11.7 points, P = 0.995 |
+
+- English–Twi LoRA breakdown: English words 27.2, Twi words 43.8; near a switch 45.8 vs away 20.0 (zero-shot: Twi words 101.2, near 89.6 vs away 56.9).
+- RQ1, sharper: on identical clinical sentences the unseen pair stays ~23 points behind the trained pair after fine-tuning (one speaker per pair, so speaker differences are confounded).
+- Domain/speaker shift: LoRA is 13.3 on KasaSpeech but 35.4 on clinical English–Twi from a new speaker.
+- n-gram rescoring: no change on this set (35.4).
+- Translation (Twi→English, NLLB-200, chrF): reference transcripts 63.4 whole-sentence vs 50.1 span-wise; LoRA output 55.9 vs 44.9. **The opposite of Ga** (OPUS-MT 21.0 whole vs 50.1 span-wise): NLLB copes with mixed Twi–English input. The app now translates Twi whole and Ga span by span (`csasr/mt.py` WHOLE_SENTENCE).
+- Complaint extraction on the 12 patient takes (17 gold complaints): reference transcripts precision 0.89, recall 0.47; LoRA output 1.00 / 0.35; zero-shot 1.00 / 0.29. Liza says more of the complaint in Twi than Henry K did in Ga ("me bɔ wa" cough, "mentumi nna" cannot sleep, "mefeeɛ" vomited), and uses spelling variants of lexicon words (koko for nkoko, yafu for yafunu, wa for ɛwa). We did not tune the lexicon on this set.
+
 ## 4b. Key complaint extraction (web app)
 
 Patient sentences of our English–Ga recordings (rows 0–11; 17 gold complaints: symptoms, red flags, medications; gold from the speaker's English meanings, `data/gold/en-ga_complaints.json`, private). Clinical-lexicon engine, `scripts/eval_complaints.py`:

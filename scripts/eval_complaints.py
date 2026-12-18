@@ -1,8 +1,9 @@
-"""Score key complaint extraction on our English-Ga patient sentences: precision and recall of complaint labels.
+"""Score key complaint extraction on the patient sentences of our recordings: precision and recall of complaint labels.
 
     python scripts/eval_complaints.py --pred results/lora_ours_ga.jsonl --api http://127.0.0.1:8000
     python scripts/eval_complaints.py --refs                              # the reference transcripts instead
-Gold: data/gold/en-ga_complaints.json (symptoms, red flags, medications). Runs the app's own /api/review.
+    python scripts/eval_complaints.py --pair en-tw --refs                 # Liza's English-Twi recordings
+Gold: data/gold/<pair>_complaints.json (symptoms, red flags, medications). Runs the app's own /api/review.
 """
 import argparse
 import csv
@@ -22,6 +23,8 @@ def labels(items):
 
 
 def main(a):
+    a.gold = a.gold or f"data/gold/{a.pair}_complaints.json"
+    a.transcripts = a.transcripts or f"data/recordings/{a.pair}/transcripts.csv"
     gold = {int(k): set(v) for k, v in json.load(open(a.gold)).items() if not k.startswith("_")}
     if a.refs:
         texts = {i: r["transcript"] for i, r in enumerate(csv.DictReader(open(a.transcripts, encoding="utf-8-sig")))}
@@ -29,7 +32,7 @@ def main(a):
         texts = {r["id"]: r["hyp"] for r in map(json.loads, open(a.pred, encoding="utf-8"))}
     tp = fp = fn = 0
     for i, want in sorted(gold.items()):
-        body = json.dumps({"transcript": texts[i], "pair": "en-ga", "engine": a.engine}).encode()
+        body = json.dumps({"transcript": texts[i], "pair": a.pair, "engine": a.engine}).encode()
         req = urllib.request.Request(f"{a.api}/api/review", body, {"content-type": "application/json"})
         got = labels(json.load(urllib.request.urlopen(req))["complaints"])
         tp, fp, fn = tp + len(got & want), fp + len(got - want), fn + len(want - got)
@@ -44,8 +47,9 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--pred")
     p.add_argument("--refs", action="store_true")
-    p.add_argument("--gold", default="data/gold/en-ga_complaints.json")
-    p.add_argument("--transcripts", default="data/recordings/en-ga/transcripts.csv")
+    p.add_argument("--pair", default="en-ga", choices=["en-ga", "en-tw"])
+    p.add_argument("--gold")
+    p.add_argument("--transcripts")
     p.add_argument("--api", default="http://127.0.0.1:8000")
     p.add_argument("--engine", default="lexicon")
     p.add_argument("--verbose", action="store_true")
