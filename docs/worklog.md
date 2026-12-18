@@ -1,0 +1,106 @@
+# Work log
+
+What we did, why, what informed it, and what came out. Newest results are in the tables; decisions are in time order.
+Use this when the report or a reviewer asks "why did you choose X?" or "what is this based on?".
+Times are GMT. WER is a percentage. Every number here comes from files in the shared `CSASR/results` folder.
+
+## 1. Decisions and why
+
+| When | Decision | Why / evidence | Informed by |
+|---|---|---|---|
+| 17 Dec 22:00 | Compute: Colab Pro driven by the Colab CLI, one L4 (24 GB), bf16 | A100/H100/G4 refused for capacity; one GPU per account | — |
+| 17 Dec 22:15 | Fix loading of the Financial Inclusion Ga `data.csv` | It is tab-separated and its paths start with two folders that do not exist (FISD README) | FISD README |
+| 17 Dec 22:40 | Ga training audio from `ghanaopenai/ga-multispeaker-speech-text-20k` instead of the Ashesi data repository | The original archive needs a login; the HF copy is the same data (its card says so), with train/test splits | Dataset card |
+| 17 Dec 22:45 | Load only the needed WAXAL split files | `load_dataset("google/WaxalNLP", "ewe_asr")` also downloads ~100 unlabeled shards (25 min) | Observed |
+| 17 Dec 23:05 | Add 15,000 varied Ga sentences to the tagger and LM text | FISD Ga has ~130 distinct prompts (116 after de-duplication), so the tagger had almost no Ga; held-out Ga accuracy rose 61.5% → 91.2% | Cavnar & Trenkle (1994): character n-gram identification needs varied text per language |
+| 17 Dec 23:20 | Drop clips that cannot be decoded before training | One corrupt clip crashed training | Observed |
+| 17 Dec 23:30 | Decode 8 clips × 5 beams; split the batch and retry on out-of-memory | 16 × 5 beams ran out of memory: zero-shot Whisper often runs to the 225-token limit | Observed; repetition loops also seen in Prosit 3 |
+| 17 Dec 23:40 | Test-set sizes: KasaSpeech 500 (+200 dev for LM tuning), Ewe 300, Ga 300, ours 25 | 0.5–0.7 clips/s; the full test sets would not fit before the deadline | — |
+| 18 Dec 00:45 | Save models/results straight to Google Drive; checkpoint every 200 steps; resume | The first Colab runtime was reclaimed mid-run and its local disk was lost | Observed |
+| 18 Dec 01:10 | LoRA r=32, alpha=64 on q_proj/v_proj, lr 1e-3; full fine-tuning lr 1e-5 | Kept from Prosit 3 / the original plan; LoRA trains 1.44% of weights | Hu et al. (2022) |
+| 18 Dec 01:20 | Ga translation with OPUS-MT `Helsinki-NLP/opus-mt-gaa-en` | NLLB-200 has Twi and Ewe but no Ga | NLLB Team (2022); Tiedemann & Thottingal (2020) |
+| 18 Dec 02:05 | Bootstrap 95% CIs on every WER; paired bootstrap when comparing systems | The English–Ga test is 25 clips from one speaker | Bisani & Ney (2004); Koehn (2004) |
+| 18 Dec 02:10 | Gold language tags for mixed sentences (60 KasaSpeech, 25 English–Ga) | The tagger had only been scored on single-language text | — |
+| 18 Dec 02:30 | Extra run: LoRA + 10k Ga Bible clips (`ghanaopenai/ga-speech-text-parallel-90k`) | LoRA gets 9.6% on Ga-only (sentences repeated in training) but 90% on Ga words in our new sentences: the model memorised prompts. The Bible set is 94% distinct sentences with zero overlap with our test (exact, 4-gram, char similarity ≤0.61). Still no English–Ga mixed audio in training, so RQ1 stays clean | Agent data review (sec. 3) |
+
+## 2. Literature: what informed which part
+
+| Part of the project | Reference |
+|---|---|
+| Base model (Whisper-small, weakly supervised multilingual ASR) | Radford et al. (2023), *Robust Speech Recognition via Large-Scale Weak Supervision*, ICML |
+| LoRA vs full fine-tuning (RQ2) | Hu et al. (2022), *LoRA: Low-Rank Adaptation of Large Language Models*, ICLR |
+| N-gram LM rescoring of Whisper's n-best; train the LM on mixed + monolingual text | de Zuazo et al. (2025), Whisper-LM study (see README); the Tunisian Arabic code-switching study cited in the proposal (full citation: Henry K) |
+| Code-switching background | Sitaram et al. (2019), *A Survey of Code-switched Speech and Language Processing*; Winata et al. (2023), *The Decades Progress on Code-Switching Research in NLP*, Findings of ACL |
+| Character n-gram language tagger | Cavnar & Trenkle (1994), *N-Gram-Based Text Categorization* |
+| Translation | NLLB Team (2022), *No Language Left Behind*; Tiedemann & Thottingal (2020), *OPUS-MT*, EAMT |
+| Translation metric chrF | Popović (2015), *chrF: character n-gram F-score for automatic MT evaluation*, WMT |
+| Confidence intervals for WER | Bisani & Ney (2004), *Bootstrap estimates for confidence intervals in ASR performance evaluation*, ICASSP |
+| Paired significance test between systems | Koehn (2004), *Statistical significance tests for machine translation evaluation*, EMNLP |
+| English text for the tagger | Merity et al. (2016), WikiText |
+| Per-language reporting, low-resource gap | Koenecke et al. (2020); Joshi et al. (2020) |
+| Spelling/dialect choices, loose WER | Blodgett et al. (2020); Bird (2020) |
+| Data statement / model card | Bender & Friedman (2018); Mitchell et al. (2019) |
+| Misuse | Hovy & Spruit (2016) |
+
+## 3. Datasets considered
+
+| Dataset | Licence | Used? | Notes |
+|---|---|---|---|
+| KasaSpeech `ghanaopenai/Ghana_English-Twi_Code-switching_Speech` | Apache 2.0 | Train (20k) + test/dev | 50,965 train clips; ~95 h English–Twi mixed |
+| WAXAL `google/WaxalNLP` (ewe, aka) | CC BY 4.0 | Ewe train (6k) + test; Akan text for tagger | |
+| Financial Inclusion Ga, HF copy `ghanaopenai/ga-multispeaker-speech-text-20k` | CC BY-NC 4.0 | Train (6k) + Ga-only test | ~130 prompts × ~200 speakers; every sampled test sentence is also in train → Ga-only WER is optimistic |
+| Ga Bible `ghanaopenai/ga-speech-text-parallel-90k` | CC BY-NC 4.0 | Extra run (10k) | 98k phrase clips (~6.6 s, ~180 h), MMS-aligned Bible readings, few narrators; 94% distinct sentences; no overlap with our test |
+| `ghananlpcommunity/english-ga-sentence-pairs-400k` | CC BY-NC 4.0 | 15k Ga sentences for tagger/LM | Parallel text, not code-switched |
+| WikiText-2 | CC BY-SA | en.txt for tagger | |
+| `cdli/ghanian_ga_standard_speech_v1.0` | CC BY-SA 4.0 | No (gated, manual approval) | 89 h, 81 speakers, speaker/phrase-disjoint splits: request access for future work |
+| AfriSpeech-200 `intronhealth/afrispeech-200` | CC BY-NC-SA 4.0 | No (gated; no Ga accent) | Clinical English with Twi/Akan accents: future work |
+| `labari-voice/ga-speech-ghana` | Proprietary | No | |
+| English–Ga code-switched **speech** | — | None found | Our 25 recordings are, as far as we found, the only English–Ga mixed speech |
+| Possible starting models | | Not used (would change the baseline) | `teckedd/gha-whisper-small-twi-en-balanced-v7-lite` (Apache 2.0), `AnanseLabs-Org/whisper-small-ghana-en-v1` (CC BY-NC-SA) |
+
+## 4. Results so far
+
+Test sets: KasaSpeech test 500 clips; our English–Ga recordings 25 clips (1 speaker, 91.6 s); FISD Ga test 300; WAXAL Ewe test 300.
+
+| System | KasaSpeech en–tw | Ours en–ga | Ga only | Ewe only |
+|---|---|---|---|---|
+| Whisper-small zero-shot | 62.8 | 70.4 | 127.2 | 116.2* |
+| + LoRA | **13.2** | **58.6** | 9.6 | TBD |
+| + full fine-tuning | TBD | TBD | TBD | TBD |
+| + LoRA + 10k Ga Bible | TBD | TBD | TBD | TBD |
+
+\* 184 of 300 clips (out-of-memory crash); re-run pending.
+
+Breakdown (WER on English words / local-language words; near a switch / away from a switch):
+
+| | KasaSpeech | | Ours en–ga | |
+|---|---|---|---|---|
+| | en / tw | near / away | en / gaa | near / away |
+| Zero-shot | 40.4 / 97.0 | 75.1 / 49.8 | 41.7 / 120.3 | 82.2 / 60.7 |
+| LoRA | 8.6 / 20.4 | 14.8 / 11.6 | 40.8 / 89.8 | 76.7 / 43.8 |
+
+Other numbers:
+- CER: KasaSpeech 38.2 → 6.5; ours en–ga 43.1 → 25.0.
+- LoRA training: 993 steps, ~2.4 s/step on the L4, ~40 min; train loss 0.607, dev loss 0.435.
+- Tagger, single-language held-out accuracy: en 96.2, tw 94.7, ee 94.3, gaa 91.2.
+- Tagger on **mixed** sentences: en–tw 90.3% word accuracy, switch F1 0.70 (60 KasaSpeech sentences); en–ga 93.8%, switch F1 0.81 (25 sentences). `switch_penalty` 4.0 helps en–tw (92.3%, F1 0.75) but not en–ga (held out), so we kept 2.0. Gold tags: `docs/gold/`; en–ga gold is private (`data/gold/`).
+- Translation, Ga→English (OPUS-MT) on our recordings: chrF 17.3 from LoRA output; from the reference transcripts (ceiling): TBD.
+
+## 5. Negative results and caveats (report these honestly)
+
+- **N-gram LM rescoring did not help.** Tuning α/β on the KasaSpeech dev set chose α = 0 for both the baseline and LoRA, so rescoring changes nothing. To check: whether Whisper's 5-best lists are too similar to re-rank (if so, the LM has nothing to choose between).
+- **Ga-only WER is misleading** (9.6%) because FISD train and test share sentences; our English–Ga sentences show the real Ga gap (90% WER on Ga words).
+- English words in our English–Ga clips stay at ~41% WER even after fine-tuning. Part of this is the references themselves: misspellings ("heahache") and fillers ("err") that the model writes differently. Error analysis should separate these.
+- Small test (25 clips, 1 speaker): every en–ga number needs its CI (`scripts/compare.py`, `scripts/summarize.py`).
+- Gold tags were made without a native Twi/Ga annotator.
+- One epoch, one seed, no hyperparameter search.
+
+## 6. How to reproduce a number
+
+```bash
+bash scripts/run_all.sh                       # everything; skips finished steps
+python scripts/summarize.py --out results/summary.md
+python scripts/compare.py results/base_ours_ga.jsonl results/lora_ours_ga.jsonl
+python scripts/eval_lid_mixed.py --pair en-tw --gold docs/gold/kasa_test60_tags.tsv
+python scripts/translate.py --pred results/lora_ours_ga.jsonl --lang gaa --refs data/recordings/en-ga/transcripts.csv --out results/translate_lora_ours_ga.jsonl --gpu
+```
