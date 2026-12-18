@@ -8,15 +8,13 @@ set -x
 B=$(python -c "import torch; print('--bf16' if torch.cuda.is_bf16_supported() else '')")
 T="--no_repeat 4 --batch 8"  # 8 clips x 5 beams fits in 24 GB (16 does not)
 
-predict() {  # $1 = model, $2 = name used in results/
-  if [ ! -s results/$2_ours_ga.jsonl ]; then
-  python scripts/transcribe.py --model "$1" --test kasa --limit 500 $T --out results/$2_kasa.jsonl
-  python scripts/transcribe.py --model "$1" --test kasa_dev --limit 200 $T --out results/$2_kasa_dev.jsonl
-  python scripts/transcribe.py --model "$1" --test ewe --limit 300 $T --out results/$2_ewe.jsonl
-  python scripts/transcribe.py --model "$1" --test ga --limit 300 $T --out results/$2_ga.jsonl
-  python scripts/transcribe.py --model "$1" --test ours --ours_folder data/recordings/en-ga --ours_lang en-ga $T \
-    --out results/$2_ours_ga.jsonl
-  fi
+predict() {  # $1 = model, $2 = name used in results/; finished test sets are skipped
+  run() { [ -s results/$2_$1.jsonl ] || python scripts/transcribe.py --model "$3" "${@:4}" $T --out results/$2_$1.jsonl; }
+  run kasa "$2" "$1" --test kasa --limit 500
+  run kasa_dev "$2" "$1" --test kasa_dev --limit 200
+  run ewe "$2" "$1" --test ewe --limit 300
+  run ga "$2" "$1" --test ga --limit 300
+  run ours_ga "$2" "$1" --test ours --ours_folder data/recordings/en-ga --ours_lang en-ga
   for t in kasa ewe ga ours_ga; do
     python scripts/evaluate.py --pred results/$2_$t.jsonl --lid results/lid.json --lm results/lm.json \
       --tune_on results/$2_kasa_dev.jsonl --out results/$2_${t}_scores.json > /dev/null

@@ -10,6 +10,7 @@ score = the sequence log-probability Whisper gives that guess.
 """
 import argparse
 import json
+import os
 
 import torch
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
@@ -59,7 +60,7 @@ def main(a):
     if device == "cuda":
         model = model.half()
     ds = load_test(a)
-    with open(a.out, "w", encoding="utf-8") as f:
+    with open(a.out + ".part", "w", encoding="utf-8") as f:  # renamed when complete, so a crash leaves no half file
         for start in range(0, len(ds), a.batch):
             rows = ds[start:start + a.batch]
             arrays = [x["array"] for x in rows["audio"]]
@@ -72,6 +73,7 @@ def main(a):
                                     "ref": rows["text"][k], "hyp": group[0][0].strip(),
                                     "nbest": [[t.strip(), s] for t, s in group]}, ensure_ascii=False) + "\n")
             print(f"{min(start + a.batch, len(ds))}/{len(ds)}", flush=True)
+    os.replace(a.out + ".part", a.out)
 
 
 if __name__ == "__main__":

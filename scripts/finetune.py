@@ -11,6 +11,7 @@ every clip (as in Prosit 3) and let fine-tuning teach the model the local words.
 The final model (LoRA merged in) is saved to <out>/final.
 """
 import argparse
+import glob
 
 from datasets import Audio
 
@@ -100,11 +101,12 @@ def main(a):
         num_train_epochs=a.epochs, max_steps=a.max_steps, lr_scheduler_type="linear",
         bf16=a.bf16, fp16=not a.bf16, gradient_checkpointing=True,
         gradient_checkpointing_kwargs={"use_reentrant": False},
-        eval_strategy="epoch", save_strategy="epoch", save_total_limit=1, logging_steps=50,
+        eval_strategy="epoch", save_strategy="steps", save_steps=200, save_total_limit=1, logging_steps=50,
         dataloader_num_workers=a.workers, remove_unused_columns=False, label_names=["labels"], report_to=[])
     trainer = Seq2SeqTrainer(model=model, args=args, train_dataset=train, eval_dataset=dev,
                              data_collator=Collator(processor, model.config.decoder_start_token_id))
-    trainer.train()
+    # Checkpoints every 200 steps: a Colab disconnect resumes from the last one instead of starting over.
+    trainer.train(resume_from_checkpoint=bool(glob.glob(f"{a.out}/checkpoint-*")))
 
     if a.mode == "lora":
         model = model.merge_and_unload()
