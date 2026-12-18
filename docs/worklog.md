@@ -102,7 +102,7 @@ Other numbers:
 - CER: KasaSpeech 38.2 → 6.5; ours en–ga 43.1 → 25.0.
 - LoRA training: 993 steps, ~2.4 s/step on the L4, ~40 min; train loss 0.607, dev loss 0.435.
 - Tagger, single-language held-out accuracy: en 96.2, tw 94.7, ee 94.3, gaa 91.2.
-- Tagger on **mixed** sentences: en–tw 90.3% word accuracy, switch F1 0.70 (60 KasaSpeech sentences); en–ga 93.8%, switch F1 0.81 (25 sentences). `switch_penalty` 4.0 helps en–tw (92.3%, F1 0.75) but not en–ga (held out), so we kept 2.0. Gold tags: `docs/gold/`; en–ga gold is private (`data/gold/`).
+- Tagger on **mixed** sentences: en–tw 90.3% word accuracy, switch F1 0.70 (60 KasaSpeech sentences); en–ga 91.4%, switch F1 0.72 (25 sentences; gold checked by Henry K, a Ga speaker: 158/162 of the first-pass tags kept, the 4 changes being hesitations inside Ga speech). `switch_penalty` 4.0 helps en–tw (92.3%, F1 0.75) but not en–ga (held out), so we kept 2.0. Gold tags: `docs/gold/`; en–ga gold is private (`data/gold/`). The en–tw gold is not yet checked by a Twi speaker.
 - Translation, Ga→English (OPUS-MT) on our recordings, chrF:
 
   | Input | Whole sentence | Ga spans only (tagger) | No translation (copy) |
@@ -121,7 +121,7 @@ Other numbers:
 - **Hesitations are not the problem.** Our English–Ga references transcribe 8 hesitations ("err" ×7, "erhh"); removing them from both sides leaves WER almost unchanged (LoRA 58.6 → 60.4, LoRA + Ga Bible 54.9 → 55.2) because the models write a word where the hesitation was. Strict WER stays the headline; `wer_no_fillers` is reported as a check.
 - English words in our English–Ga clips stay at ~41% WER even after fine-tuning. Part of this is the references themselves: misspellings ("heahache") and fillers ("err") that the model writes differently. Error analysis should separate these.
 - Small test (25 clips, 1 speaker): every en–ga number needs its CI (`scripts/compare.py`, `scripts/summarize.py`).
-- Gold tags were made without a native Twi/Ga annotator.
+- The English–Twi gold tags were made without a native Twi annotator (the English–Ga gold was checked by Henry K).
 - One epoch, one seed, no hyperparameter search.
 
 ## 6. How to reproduce a number

@@ -1,14 +1,14 @@
 {
-  "accuracy": 0.9382716049382716,
+  "accuracy": 0.9135802469135802,
   "words": 162,
   "per_language": {
-    "gaa": 0.8656716417910447,
-    "en": 0.9894736842105263
+    "gaa": 0.8169014084507042,
+    "en": 0.989010989010989
   },
-  "switch_precision": 0.875,
-  "switch_recall": 0.7446808510638298,
-  "switch_f1": 0.8045977011494252,
-  "gold_switches": 47,
+  "switch_precision": 0.8,
+  "switch_recall": 0.6530612244897959,
+  "switch_f1": 0.7191011235955055,
+  "gold_switches": 49,
   "gold": "data/gold/en-ga_tags.tsv",
   "pair": "en-ga",
   "switch_penalty": 2.0,
