@@ -39,7 +39,7 @@ export function Home({ recordings, onOpen }: { recordings: Recording[]; onOpen: 
       )}
 
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-lg font-bold">Recordings</h2>
+        <h2 className="text-lg font-bold lg:invisible">Recordings</h2>
         <span className="text-sm text-muted">{recordings.length}</span>
       </div>
 
