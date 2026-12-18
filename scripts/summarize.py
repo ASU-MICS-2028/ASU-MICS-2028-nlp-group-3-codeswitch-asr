@@ -8,7 +8,7 @@ import argparse
 import json
 import os
 
-SYSTEMS = ["base", "lora", "full", "lora_gamore", "lora_all"]
+SYSTEMS = ["base", "lora", "full", "lora_gamore"]
 TESTS = ["kasa", "ewe", "ga", "ours_ga"]
 NA = "–"
 

@@ -1,8 +1,8 @@
-import { Info, Mic, Mic2, Settings } from "lucide-react";
+import { BarChart3, Info, Mic, Mic2, Settings } from "lucide-react";
 import { APP_NAME, fmtDate, titleOf, type Recording } from "../api";
 import { Logo } from "./ui";
 
-type Tab = "home" | "settings";
+type Tab = "home" | "insights" | "settings";
 
 /** Desktop only (lg and up): replaces the floating bottom nav, like the Kasamed dashboard's left column. */
 export function Sidebar({
@@ -46,6 +46,10 @@ export function Sidebar({
           <Mic2 className="size-5" />
           <span className="flex-1 text-left">Recordings</span>
           <span className="text-sm text-faint">{recordings.length}</span>
+        </button>
+        <button className={item(active === "insights")} onClick={() => onNav("insights")}>
+          <BarChart3 className="size-5" />
+          <span className="flex-1 text-left">Insights</span>
         </button>
         <button className={item(active === "settings")} onClick={() => onNav("settings")}>
           <Settings className="size-5" />

@@ -28,8 +28,6 @@ MODELS = {
                     "description": "LoRA with 10k extra Ga clips: best on English–Ga"},
     "full": {"name": "Full fine-tuning", "path": "runs/full/final", "offline": {"kasa": 15.4, "ours_ga": 58.0},
              "description": "All Whisper-small weights fine-tuned"},
-    "lora_all": {"name": "LoRA, all data, 2 epochs", "path": "runs/lora_all/final", "offline": None,
-                 "description": "Experimental run"},
     "base": {"name": "Whisper-small (zero-shot)", "path": "openai/whisper-small", "offline": {"kasa": 62.7, "ours_ga": 70.4},
              "description": "No fine-tuning: the baseline"},
 }

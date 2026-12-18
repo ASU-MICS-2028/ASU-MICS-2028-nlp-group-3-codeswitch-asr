@@ -42,7 +42,7 @@ SYMPTOMS = [
 # (so recall on complaints said in Ga is optimistic). Words may carry a possessive prefix (Ga n-musu, "my stomach").
 # (pattern on the local span, label, needs a pain word in the same span)
 LOCAL = {
-    "tw": [(r"tiri\w*|\bti\b", "Headache", True), (r"yafunu\w*", "Stomach pain", True),
+    "tw": [(r"tiri\w*|\bti\b|\btrim\b", "Headache", True),  # Whisper often writes "tirim" (head) as "trim" (r"yafunu\w*", "Stomach pain", True),
            (r"nkoko\w*", "Chest pain / tightness", True), (r"atiridii|ɛhuru", "Fever", False), (r"ɛwa", "Cough", False)],
     "gaa": [(r"\w*musu\w*", "Stomach pain", True), (r"\w*tsofa\w*", "Medicine (tsofa)", False)],
 }
@@ -73,12 +73,22 @@ def lexicon(spans):
             seen.add((label, category))
             items.append({"label": label, "category": category, "evidence": evidence, "detail": detail, "lang": lang})
 
+    # Local clinical words first, over each stretch and its neighbours: the tagger can put a mis-heard body word
+    # in an English stretch ("me trim | yɛ me ya", my head hurts me), so one stretch alone can miss the pair.
+    local = next((l for l, _, _ in spans if l in LOCAL), None)
+    for i, (lang, said, _) in enumerate(spans):
+        if lang != local:
+            continue
+        window = " ".join(s for _, s, _ in spans[max(0, i - 1):i + 2])
+        for pattern, label, needs_pain in LOCAL[local]:
+            if _find(pattern, window) and (not needs_pain or _find(PAIN_WORDS[local], window)):
+                cat = "medication" if label.startswith("Medicine") else "red_flag" if label in RED_FLAGS else "symptom"
+                said_parts = [s for _, s, _ in spans[max(0, i - 1):i + 2]
+                              if _find(pattern, s) or (needs_pain and _find(PAIN_WORDS[local], s))]
+                add(label, cat, " ".join(said_parts), "said in " + {"tw": "Twi", "gaa": "Ga"}[local], local)
+
     for lang, said, english in spans:
         evidence = lambda hit: hit if lang == "en" else said  # Twi/Ga: point at the words the patient used
-        for pattern, label, needs_pain in LOCAL.get(lang, []):
-            if _find(pattern, said) and (not needs_pain or _find(PAIN_WORDS[lang], said)):
-                cat = "medication" if label.startswith("Medicine") else "red_flag" if label in RED_FLAGS else "symptom"
-                add(label, cat, said, "said in " + {"tw": "Twi", "gaa": "Ga"}[lang], lang)
         covered = english.lower()
         for pattern, label in SYMPTOMS:
             for hit in _find(pattern, covered):
@@ -165,4 +175,6 @@ if __name__ == "__main__":
     out = lexicon([("tw", "tirim yɛ me ya", "my mind hurts me"), ("en", "since yesterday", "since yesterday")])
     assert out[0]["label"] == "Headache" and out[0]["evidence"] == "tirim yɛ me ya", out
     assert "Pain" not in {i["label"] for i in out}, out
+    out = lexicon([("en", "me trim", "me trim"), ("tw", "yɛ me ya", "please hurt me"), ("en", "since yesterday", "since yesterday")])
+    assert out[0]["label"] == "Headache" and "Pain" not in {i["label"] for i in out}, out
     print("ok")

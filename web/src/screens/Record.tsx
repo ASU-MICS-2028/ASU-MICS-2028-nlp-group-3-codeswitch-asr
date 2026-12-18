@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, Pause, Play, Square, Upload, X } from "lucide-react";
-import { PAIR_NAMES, transcribe, type Pair, type Result } from "../api";
+import { HardDriveDownload, Mic, Pause, Play, Square, Upload, X } from "lucide-react";
+import { PAIR_NAMES, transcribe, type Pair, type Result, type SpeechModel } from "../api";
 import { Button, Card, ErrorCard, IconButton, Segmented, Spinner } from "../components/ui";
 import { Waveform } from "../components/Waveform";
 
@@ -24,11 +24,14 @@ interface Props {
   defaultPair: Pair;
   pairs?: { id: Pair; name: string }[];
   engine: string;
+  models: SpeechModel[];
+  opts: { model: string; shadow: string; keepAudio: boolean };
   onClose: () => void;
   onDone: (r: Result) => void;
 }
 
-export function Record({ defaultPair, pairs, engine, onClose, onDone }: Props) {
+export function Record({ defaultPair, pairs, engine, models, opts, onClose, onDone }: Props) {
+  const nameOf = (id: string) => models.find((m) => m.id === id)?.name ?? id;
   const [pair, setPair] = useState<Pair>(defaultPair);
   const [state, setState] = useState<State>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function Record({ defaultPair, pairs, engine, onClose, onDone }: Props) {
     setState("processing");
     setError(null);
     try {
-      onDone(await transcribe(audio, filename, pair, engine));
+      onDone(await transcribe(audio, filename, pair, engine, opts));
     } catch (e) {
       setError((e as Error).message);
       setState("idle");
@@ -163,6 +166,19 @@ export function Record({ defaultPair, pairs, engine, onClose, onDone }: Props) {
             <p className="text-5xl font-extrabold tracking-tight tabular-nums">{fmtTimer(elapsed)}</p>
 
             <Waveform analyser={analyser} running={state === "recording"} />
+
+            <div className="flex flex-col items-center gap-2">
+              <p className="text-center text-xs text-muted">
+                Model: {nameOf(opts.model)}
+                {opts.shadow && ` · comparing with ${nameOf(opts.shadow)}`}
+              </p>
+              {opts.keepAudio && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1.5 text-xs font-medium text-accent">
+                  <HardDriveDownload className="size-3.5" />
+                  Audio will be kept — patient consent required
+                </span>
+              )}
+            </div>
 
             {live ? (
               <div className="flex w-full gap-3">

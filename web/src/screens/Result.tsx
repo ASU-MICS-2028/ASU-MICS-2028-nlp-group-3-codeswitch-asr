@@ -1,6 +1,18 @@
 import { Fragment, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Check, Copy, Cpu, Info, Pencil, Sparkles, Tags, Wand2 } from "lucide-react";
-import { fmtDate, fmtDuration, review, titleOf, type Complaint, type Engine, type Recording } from "../api";
+import { ArrowLeft, ArrowLeftRight, Check, ChevronDown, Copy, Cpu, GitCompare, Info, Pencil, Plus, Sparkles, Star, Tags, Wand2, X } from "lucide-react";
+import {
+  fmtDate,
+  fmtDuration,
+  review,
+  sendFeedback,
+  titleOf,
+  type Complaint,
+  type Engine,
+  type Feedback,
+  type Recording,
+  type SpeechModel,
+  type Verdict,
+} from "../api";
 import { Button, Card, ErrorCard, IconButton, Pill, Spinner, langName, tintOf } from "../components/ui";
 
 const CATEGORIES: Record<string, { name: string; chip: string; dot: string }> = {
@@ -16,16 +28,29 @@ const categoryOf = (c: string) =>
 interface Props {
   rec: Recording;
   engines: Engine[];
+  models: SpeechModel[];
   onBack: () => void;
   onUpdate: (r: Recording) => void;
 }
 
-export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
+export function ResultScreen({ rec, engines, models, onBack, onUpdate }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(rec.transcript);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [missedOpen, setMissedOpen] = useState(false);
+  const [missed, setMissed] = useState("");
+  const [shadowOpen, setShadowOpen] = useState(false);
+
+  const fb = rec.feedback ?? {};
+  const sid = rec.session_id; // old recordings have none: feedback controls stay hidden
+
+  // Optimistic: store locally, then tell the server; a failed send only shows an error.
+  function feedback(f: Feedback, next: Recording["feedback"]) {
+    onUpdate({ ...rec, feedback: next });
+    sendFeedback(f).catch((e: Error) => setError(e.message));
+  }
 
   const engineName = engines.find((e) => e.id === rec.engine)?.name ?? rec.engine;
   const otherLang = rec.pair === "en-ga" ? "Ga" : "Twi";
@@ -41,8 +66,18 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
     setBusy(true);
     setError(null);
     try {
-      const r = await review(draft, rec.pair, rec.engine);
-      onUpdate({ ...r, id: rec.id, created: rec.created, duration_s: rec.duration_s });
+      const r = await review(draft, rec.pair, rec.engine, sid ? { session_id: sid, model_id: rec.model_id } : undefined);
+      onUpdate({
+        ...r,
+        id: rec.id,
+        created: rec.created,
+        duration_s: rec.duration_s,
+        model: rec.model,
+        session_id: sid,
+        model_id: rec.model_id,
+        shadow: rec.shadow,
+        feedback: { ...fb, corrected: true },
+      });
       setEditing(false);
     } catch (e) {
       setError((e as Error).message);
@@ -77,6 +112,7 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
 
       {error && <div className="lg:col-span-2"><ErrorCard message={error} onClose={() => setError(null)} /></div>}
 
+      <div className="space-y-4">
       {/* Transcript, exactly as spoken */}
       <Card className="space-y-4">
         <div className="flex items-center justify-between">
@@ -148,7 +184,25 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
           </Pill>
         </div>
         {shares && <p className="text-xs text-muted">{shares}</p>}
+        {sid && fb.corrected && <p className="text-xs text-faint">Your correction is used to measure accuracy.</p>}
       </Card>
+
+      {rec.shadow && (
+        <Card className="space-y-3 p-4">
+          <button className="flex w-full items-center gap-2 text-left text-sm font-semibold" onClick={() => setShadowOpen(!shadowOpen)} aria-expanded={shadowOpen}>
+            <GitCompare className="size-4 text-muted" />
+            <span className="flex-1">Shadow model ({models.find((m) => m.id === rec.shadow!.model_id)?.name ?? rec.shadow.model_id})</span>
+            <ChevronDown className={`size-4 text-muted transition ${shadowOpen ? "rotate-180" : ""}`} />
+          </button>
+          {shadowOpen && (
+            <>
+              <p className="text-[15px] leading-relaxed text-muted">{rec.shadow.transcript || "—"}</p>
+              <p className="text-xs text-faint">Not shown to the clinician by default; used for comparison.</p>
+            </>
+          )}
+        </Card>
+      )}
+      </div>
 
       {/* Desktop: complaints and the English draft in a right column, like the Kasamed dashboard */}
       <div className="space-y-4">
@@ -163,9 +217,64 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
         ) : (
           <ul className="space-y-3">
             {complaints.map((c, i) => (
-              <ComplaintItem key={i} c={c} />
+              <ComplaintItem
+                key={i}
+                c={c}
+                verdict={fb.complaints?.[c.label]}
+                onVerdict={
+                  sid
+                    ? (verdict) =>
+                        feedback(
+                          { session_id: sid, kind: "complaint", label: c.label, verdict },
+                          { ...fb, complaints: { ...fb.complaints, [c.label]: verdict } },
+                        )
+                    : undefined
+                }
+              />
             ))}
           </ul>
+        )}
+        {sid && (
+          <div className="space-y-2">
+            {!!fb.missed?.length && (
+              <div className="flex flex-wrap gap-2">
+                {fb.missed.map((m, i) => (
+                  <span key={i} className="rounded-full border border-dashed border-faint px-3 py-1 text-xs font-medium text-muted">
+                    {m}
+                  </span>
+                ))}
+              </div>
+            )}
+            {missedOpen ? (
+              <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const label = missed.trim();
+                  if (!label) return;
+                  feedback({ session_id: sid, kind: "missed", label }, { ...fb, missed: [...(fb.missed ?? []), label] });
+                  setMissed("");
+                  setMissedOpen(false);
+                }}
+              >
+                <input
+                  autoFocus
+                  value={missed}
+                  onChange={(e) => setMissed(e.target.value)}
+                  placeholder="e.g. Dizziness"
+                  className="h-10 min-w-0 flex-1 rounded-full bg-sunken px-4 text-sm outline-none ring-1 ring-line placeholder:text-faint focus:ring-ink"
+                />
+                <button type="submit" disabled={!missed.trim()} className="h-10 rounded-full bg-ink px-4 text-sm font-semibold text-on-ink disabled:opacity-40">
+                  Add
+                </button>
+              </form>
+            ) : (
+              <button onClick={() => setMissedOpen(true)} className="inline-flex items-center gap-1.5 rounded-full bg-sunken px-3 py-1.5 text-xs font-semibold">
+                <Plus className="size-3.5" />
+                Add a missed complaint
+              </button>
+            )}
+          </div>
         )}
         {rec.complaints_error && <p className="text-xs text-muted">{rec.complaints_error}</p>}
         <Pill>
@@ -183,6 +292,25 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
           </button>
         </div>
         <p className="text-[15px] leading-relaxed">{rec.english || <span className="text-muted">—</span>}</p>
+        {sid && (
+          <div className="flex items-center justify-between border-t border-line pt-3">
+            <span className="text-xs font-medium text-muted">Rate this draft</span>
+            <div className="flex" role="radiogroup" aria-label="Rate this draft">
+              {[1, 2, 3, 4, 5].map((v) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={fb.rating === v}
+                  aria-label={`${v} star${v === 1 ? "" : "s"}`}
+                  className="grid size-8 place-items-center"
+                  onClick={() => feedback({ session_id: sid, kind: "rating", value: v }, { ...fb, rating: v })}
+                >
+                  <Star className={`size-5 ${fb.rating && v <= fb.rating ? "fill-current text-accent" : "text-faint"}`} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </Card>
 
       <p className="flex items-center justify-center gap-1.5 px-4 text-center text-xs text-muted">
@@ -194,7 +322,7 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
   );
 }
 
-function ComplaintItem({ c }: { c: Complaint }) {
+function ComplaintItem({ c, verdict, onVerdict }: { c: Complaint; verdict?: Verdict; onVerdict?: (v: Verdict) => void }) {
   const cat = categoryOf(c.category);
   return (
     <li className="flex gap-3 rounded-2xl bg-sunken p-3.5">
@@ -215,6 +343,26 @@ function ComplaintItem({ c }: { c: Complaint }) {
           </p>
         )}
       </div>
+      {onVerdict && (
+        <div className="flex shrink-0 gap-1 self-center">
+          <button
+            aria-label={`${c.label} is correct`}
+            aria-pressed={verdict === "correct"}
+            onClick={() => onVerdict("correct")}
+            className={`grid size-8 place-items-center rounded-full transition active:scale-95 ${verdict === "correct" ? "bg-ink text-on-ink" : "bg-card text-muted"}`}
+          >
+            <Check className="size-4" />
+          </button>
+          <button
+            aria-label={`${c.label} is wrong`}
+            aria-pressed={verdict === "wrong"}
+            onClick={() => onVerdict("wrong")}
+            className={`grid size-8 place-items-center rounded-full transition active:scale-95 ${verdict === "wrong" ? "bg-danger-ink text-white" : "bg-card text-muted"}`}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
     </li>
   );
 }

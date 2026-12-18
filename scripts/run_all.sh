@@ -31,7 +31,3 @@ predict runs/full/final full
 [ -f runs/lora_gamore/final/config.json ] || python scripts/finetune.py --mode lora --out runs/lora_gamore $B --batch 32 --accum 1 \
   --workers 8 --kasa_limit 16000 --ewe_limit 4000 --ga_limit 4000 --ga_more_limit 10000
 predict runs/lora_gamore/final lora_gamore
-# Extra: LoRA on all the data together (incl. the Ga Bible clips), 2 epochs. Still no English-Ga mixed audio.
-[ -f runs/lora_all/final/config.json ] || python scripts/finetune.py --mode lora --out runs/lora_all $B --batch 32 --accum 1 \
-  --workers 8 --epochs 2 --kasa_limit 20000 --ewe_limit 6000 --ga_limit 6000 --ga_more_limit 10000
-predict runs/lora_all/final lora_all
