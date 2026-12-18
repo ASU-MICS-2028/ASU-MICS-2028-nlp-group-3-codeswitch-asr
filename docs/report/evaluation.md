@@ -57,13 +57,36 @@ while its WER is 35.4%, so most of the remaining word errors are a few wrong let
 into words. The model adds KasaSpeech's Twi "-i" ending to English verbs ("check-i", "rest-i"), splits
 words differently ("dabiara" against "da biara", "Yɛbɛ" against "Yɛ bɛ") and uses other spellings
 ("koko" for "kɔkɔ"). There is no single agreed way to write many of these words, so WER overstates how
-badly the model hears Twi.
+badly the model hears Twi. Writing plain e and o for ɛ and ɔ is a small part of this: only about 3% of
+LoRA's substitutions on KasaSpeech differ just by these letters, and the loose WER is only 0.3 points
+lower (13.0% against 13.3%). The bigger effects are word splits and the "-i" ending.
 
-**Medical words.** The errors that do change the meaning cluster on short English medical words spoken
-inside Twi: "fever" became "fie va", "malaria" became "Malawia" and "swallow" became "suɔ lower". The model
-hears these English words through Twi sound patterns and spells them as Twi. Such errors look like
-plausible text rather than obvious mistakes, so a clinician could miss them. This is why every transcript
-must be reviewed, and why the demo keeps the verbatim transcript next to the English draft.
+**Medical words.** We checked how often 45 clinical words (symptoms, medicines, tests) come out exactly
+right. On KasaSpeech, fine-tuning raises this from 59.5% to 97.6% (41 of 42). On our English–Ga clinic
+recordings it barely moves: 57.1% zero-shot, 61.9% with LoRA and 52.4% with LoRA plus Ga Bible speech
+(21 words, so these figures are rough). What changes is the kind of error. Zero-shot Whisper replaces the
+medical word with unrelated English ("paracetamol" → "more", "throat" → "food's"). The fine-tuned models
+write what they hear in local-language spelling: "fever" → "fiva" and "feefa", "paracetamol" →
+"paracetamɔ", "blood" → "blad" in Ga, and "fever" → "fie va", "malaria" → "Malawia", "swallow" → "suɔ lower"
+in Twi. A clinician reading the transcript can often still recognise these words, but our complaint
+extractor, which looks for exact words, cannot. Such errors also look like plausible text rather than
+obvious mistakes, which is why every transcript must be reviewed and the demo keeps the verbatim
+transcript next to the English draft.
+
+**Numbers.** On KasaSpeech, LoRA gets 81.0% of numbers exactly right (68 of 84), up from 69.0% zero-shot.
+Of the 16 misses, 13 are the same number in a different form: the reference writes digits and the model
+writes words ("30" → "thirty", "50" → "fifty"), or the other way round ("twenty four" → "24", "9:00" →
+"9 o'clock"). Three are real errors, and one of them changes a time ("9 pm" → "5 pm"). A time or dose
+error is exactly the kind a note cannot afford, so numbers need the clinician's check most. Our clinic
+recordings contain only four numbers, too few to measure.
+
+**Whisper's own failure modes.** Zero-shot Whisper writes none of the Ghanaian letters (ɛ, ɔ, ŋ...): in
+257 of the 500 KasaSpeech clips and all 300 Ewe clips, the reference contains these letters but the output
+has none. It also gets stuck repeating a phrase in 2 KasaSpeech, 8 Ewe and 4 Ga clips. After
+fine-tuning, both problems almost disappear: no clip loses all its Ghanaian letters except one to two Ga
+clips, and only two Ewe clips still loop. In about 10
+KasaSpeech clips, every system stops before the end of the reference, which matches the clips longer than
+Whisper's 30-second window.
 
 **Ga words stay hard.** After fine-tuning, English words in the English–Ga clips are still wrong about 40%
 of the time, and Ga words about 90%. Part of the English error comes from the references themselves:
