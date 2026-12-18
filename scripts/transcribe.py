@@ -31,6 +31,27 @@ def load_test(a):
     raise ValueError(a.test)
 
 
+def decode(model, processor, feats, a):
+    """Top-N guesses and scores for a batch. Out of GPU memory (long runaway outputs): split the batch in two."""
+    try:
+        with torch.no_grad():
+            out = model.generate(feats, language="english", task="transcribe", num_beams=a.beams,
+                                 num_return_sequences=a.nbest, max_new_tokens=225,
+                                 no_repeat_ngram_size=a.no_repeat, return_dict_in_generate=True,
+                                 output_scores=True)
+    except torch.OutOfMemoryError:
+        if len(feats) == 1:
+            raise
+        torch.cuda.empty_cache()
+        half = len(feats) // 2
+        t1, s1 = decode(model, processor, feats[:half], a)
+        t2, s2 = decode(model, processor, feats[half:], a)
+        return t1 + t2, s1 + s2
+    texts = processor.batch_decode(out.sequences, skip_special_tokens=True)
+    scores = out.sequences_scores.tolist() if out.sequences_scores is not None else [0.0] * len(texts)
+    return texts, scores
+
+
 def main(a):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     processor = WhisperProcessor.from_pretrained(a.model)
@@ -44,13 +65,7 @@ def main(a):
             arrays = [x["array"] for x in rows["audio"]]
             feats = processor.feature_extractor(arrays, sampling_rate=16_000, return_tensors="pt").input_features
             feats = feats.to(device, dtype=model.dtype)
-            with torch.no_grad():
-                out = model.generate(feats, language="english", task="transcribe", num_beams=a.beams,
-                                     num_return_sequences=a.nbest, max_new_tokens=225,
-                                     no_repeat_ngram_size=a.no_repeat, return_dict_in_generate=True,
-                                     output_scores=True)
-            texts = processor.batch_decode(out.sequences, skip_special_tokens=True)
-            scores = out.sequences_scores.tolist() if out.sequences_scores is not None else [0.0] * len(texts)
+            texts, scores = decode(model, processor, feats, a)
             for k in range(len(arrays)):
                 group = list(zip(texts[k * a.nbest:(k + 1) * a.nbest], scores[k * a.nbest:(k + 1) * a.nbest]))
                 f.write(json.dumps({"id": start + k, "lang": rows["lang"][k], "source": rows["source"][k],
