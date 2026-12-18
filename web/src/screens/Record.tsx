@@ -127,7 +127,7 @@ export function Record({ defaultPair, pairs, engine, onClose, onDone }: Props) {
   const pairOptions = pairs ?? (Object.entries(PAIR_NAMES) as [Pair, string][]).map(([id, name]) => ({ id, name }));
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 lg:mx-auto lg:max-w-[640px]">
       <header className="flex items-center gap-3 py-2">
         <IconButton aria-label="Close" onClick={onClose} disabled={state === "processing"}>
           <X className="size-5" />

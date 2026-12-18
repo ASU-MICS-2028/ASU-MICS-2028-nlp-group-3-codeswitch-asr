@@ -49,7 +49,7 @@ export function Settings({ local, onLocal, server, serverError, engine, count, o
   const pairs = server?.pairs ?? (Object.entries(PAIR_NAMES) as [Pair, string][]).map(([id, name]) => ({ id, name }));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:max-w-[720px]">
       <h1 className="pt-4 text-4xl font-extrabold tracking-tight">Settings</h1>
 
       {serverError && <ErrorCard message={serverError} />}

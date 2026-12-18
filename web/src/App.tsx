@@ -11,6 +11,7 @@ import {
   type ServerSettings,
 } from "./api";
 import { BottomNav } from "./components/BottomNav";
+import { Sidebar } from "./components/Sidebar";
 import { Home } from "./screens/Home";
 import { Record } from "./screens/Record";
 import { ResultScreen } from "./screens/Result";
@@ -55,7 +56,16 @@ export default function App() {
   const home = () => setScreen({ name: "home" });
 
   return (
-    <div className="mx-auto min-h-dvh max-w-[480px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-32">
+    <div className="min-h-dvh lg:pl-[304px]">
+      <Sidebar
+        active={screen.name === "settings" ? "settings" : screen.name === "home" ? "home" : undefined}
+        recordings={recordings}
+        openId={screen.name === "result" ? screen.id : undefined}
+        onNav={(t) => setScreen(t === "home" ? { name: "home" } : { name: "settings" })}
+        onRecord={() => setScreen({ name: "record" })}
+        onOpen={(id) => setScreen({ name: "result", id })}
+      />
+    <div className="mx-auto min-h-dvh max-w-[480px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-32 lg:max-w-[1120px] lg:px-10 lg:pt-8 lg:pb-12">
       {screen.name === "home" && <Home recordings={recordings} onOpen={(id) => setScreen({ name: "result", id })} />}
       {screen.name === "record" && (
         <Record
@@ -85,12 +95,15 @@ export default function App() {
       )}
 
       {screen.name !== "record" && (
+        <div className="lg:hidden">
         <BottomNav
           active={screen.name === "settings" ? "settings" : screen.name === "home" ? "home" : undefined}
           onNav={(t) => setScreen(t === "home" ? { name: "home" } : { name: "settings" })}
           onRecord={() => setScreen({ name: "record" })}
         />
+        </div>
       )}
+    </div>
     </div>
   );
 }

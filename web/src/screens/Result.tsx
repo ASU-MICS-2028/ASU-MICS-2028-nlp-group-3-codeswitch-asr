@@ -62,8 +62,8 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
   }
 
   return (
-    <div className="space-y-4">
-      <header className="flex items-center gap-3 py-2">
+    <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-5 lg:space-y-0">
+      <header className="flex items-center gap-3 py-2 lg:col-span-2">
         <IconButton aria-label="Back" onClick={onBack}>
           <ArrowLeft className="size-5" />
         </IconButton>
@@ -75,7 +75,7 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
         </div>
       </header>
 
-      {error && <ErrorCard message={error} onClose={() => setError(null)} />}
+      {error && <div className="lg:col-span-2"><ErrorCard message={error} onClose={() => setError(null)} /></div>}
 
       {/* Transcript, exactly as spoken */}
       <Card className="space-y-4">
@@ -150,6 +150,8 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
         {shares && <p className="text-xs text-muted">{shares}</p>}
       </Card>
 
+      {/* Desktop: complaints and the English draft in a right column, like the Kasamed dashboard */}
+      <div className="space-y-4">
       {/* Key complaints */}
       <Card className="space-y-4">
         <h2 className="flex items-center gap-2 font-bold">
@@ -187,6 +189,7 @@ export function ResultScreen({ rec, engines, onBack, onUpdate }: Props) {
         <Info className="size-3.5 shrink-0" />
         Research demo · a clinician must review every transcript
       </p>
+      </div>
     </div>
   );
 }

@@ -12,8 +12,11 @@ export function Home({ recordings, onOpen }: { recordings: Recording[]; onOpen: 
   return (
     <div className="space-y-5">
       <header className="flex items-center gap-3 py-2">
-        <Logo />
-        <h1 className="flex-1 text-2xl font-extrabold tracking-tight">{APP_NAME}</h1>
+        <Logo className="size-9 lg:hidden" />
+        <h1 className="flex-1 text-2xl font-extrabold tracking-tight">
+          <span className="lg:hidden">{APP_NAME}</span>
+          <span className="hidden lg:inline">Recordings</span>
+        </h1>
         <IconButton
           aria-label={searching ? "Close search" : "Search recordings"}
           onClick={() => {
@@ -51,7 +54,7 @@ export function Home({ recordings, onOpen }: { recordings: Recording[]; onOpen: 
       ) : list.length === 0 ? (
         <p className="px-1 text-sm text-muted">No recordings match “{q}”.</p>
       ) : (
-        <ul className="space-y-3">
+        <ul className="space-y-3 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
           {list.map((r) => (
             <li key={r.id}>
               <button onClick={() => onOpen(r.id)} className="w-full text-left transition active:scale-[0.99]">
