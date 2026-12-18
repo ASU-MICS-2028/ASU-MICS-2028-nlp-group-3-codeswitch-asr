@@ -43,7 +43,7 @@ Public data exists for **English–Twi** mixing ([KasaSpeech](https://huggingfac
 
 | # | Question |
 |---|---|
-| **RQ1** (main) | Can a model trained on English–Twi mixing, plus Ewe and Ga on their own, handle **English–Ewe and English–Ga mixing it was never trained on**? |
+| **RQ1** (main) | Can a model trained on English–Twi mixing, plus Ewe and Ga on their own, handle **English–Ga mixing it was never trained on**? (Planned English–Ewe recordings were dropped for time.) |
 | **RQ2** | How much does fine-tuning improve on Whisper with no extra training, and does **LoRA** come close to **full fine-tuning**? |
 | **RQ3** | Where do errors concentrate: in the local-language words, in the English words, or **at the points where speakers switch language**? |
 

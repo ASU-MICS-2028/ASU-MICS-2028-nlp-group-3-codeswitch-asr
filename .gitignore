@@ -19,3 +19,6 @@ results/*.jsonl
 results/lid.json
 results/lm.json
 .gradio/
+results/*_scores.json
+results/summary.md
+results/lid_mixed_*.json

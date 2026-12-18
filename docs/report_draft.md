@@ -1,4 +1,4 @@
-# Report draft: Eugene's sections
+# Report draft: Eugene's sections (superseded by the shared report doc; kept for history)
 
 Ready to paste into the report. Numbers not yet known are marked **TBD**.
 
