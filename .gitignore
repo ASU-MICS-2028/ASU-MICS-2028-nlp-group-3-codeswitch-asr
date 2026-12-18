@@ -18,3 +18,4 @@ hf_cache/
 results/*.jsonl
 results/lid.json
 results/lm.json
+.gradio/
