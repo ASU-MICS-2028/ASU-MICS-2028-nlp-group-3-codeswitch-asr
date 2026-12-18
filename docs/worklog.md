@@ -23,6 +23,7 @@ Times are GMT. WER is a percentage. Every number here comes from files in the sh
 | 18 Dec 02:10 | Gold language tags for mixed sentences (60 KasaSpeech, 25 English–Ga) | The tagger had only been scored on single-language text | — |
 | 18 Dec 03:00 | Decode the n-best with plain beam search (`GenerationMixin.generate`), not Whisper's `generate` | Whisper's `generate` in transformers 5 returned the top beam 5 times (1.0 distinct guesses per clip, identical scores), so LM rescoring had nothing to choose from. Top-1 is unchanged (checked on the same audio), so earlier WERs stand. LM weight grid widened to 0.002–1.0: Whisper's score is per-token (~−0.1…−0.9), the LM's per-sentence (~−50…−150) | Observed; de Zuazo et al. (2025) |
 | 18 Dec 03:10 | Translate only the local-language spans found by the tagger, keep English words | Whole-sentence OPUS-MT garbles the English half; on our 25 en–ga references chrF was 21.0 whole-sentence, 45.7 copying the input untranslated, **50.1 span by span** | Observed; Popović (2015) for chrF |
+| 18 Dec 03:15 / 07:30 | Second Colab runtime lost (~2.5 h after creation, like the first). Resumed on a new VM from Drive: full fine-tuning had finished (`runs/full/final`) and its KasaSpeech predictions were saved; only the remaining test sets re-ran | Both runtimes lasted ~2.5 h: plan long jobs in resumable chunks | Observed |
 | 18 Dec 02:30 | Extra run: LoRA + 10k Ga Bible clips (`ghanaopenai/ga-speech-text-parallel-90k`) | LoRA gets 9.6% on Ga-only (sentences repeated in training) but 90% on Ga words in our new sentences: the model memorised prompts. The Bible set is 94% distinct sentences with zero overlap with our test (exact, 4-gram, char similarity ≤0.61). Still no English–Ga mixed audio in training, so RQ1 stays clean | Agent data review (sec. 3) |
 
 ## 2. Literature: what informed which part
@@ -68,7 +69,7 @@ Test sets: KasaSpeech test 500 clips; our English–Ga recordings 25 clips (1 sp
 |---|---|---|---|---|
 | Whisper-small zero-shot | 62.8 | 70.4 | 127.2 | 116.2* |
 | + LoRA | **13.2** | **58.6** | 9.6 | TBD |
-| + full fine-tuning | TBD | TBD | TBD | TBD |
+| + full fine-tuning | 15.4 | TBD | TBD | TBD |
 | + LoRA + 10k Ga Bible | TBD | TBD | TBD | TBD |
 
 \* 184 of 300 clips (out-of-memory crash); re-run pending.
@@ -80,6 +81,10 @@ Breakdown (WER on English words / local-language words; near a switch / away fro
 | | en / tw | near / away | en / gaa | near / away |
 | Zero-shot | 40.4 / 97.0 | 75.1 / 49.8 | 41.7 / 120.3 | 82.2 / 60.7 |
 | LoRA | 8.6 / 20.4 | 14.8 / 11.6 | 40.8 / 89.8 | 76.7 / 43.8 |
+
+95% bootstrap CIs, KasaSpeech (500 clips): zero-shot 62.8 [60.5, 65.1], LoRA 13.2 [11.6, 15.0], full 15.4 [13.1, 18.3].
+**RQ2: LoRA (1.44% of weights) is at least as good as full fine-tuning** (CIs overlap; paired test TBD). Likely factor: full fine-tuning
+spent 500 of its 993 steps warming up to lr 1e-5 in a single epoch, so it is probably under-trained; more epochs could change this.
 
 Other numbers:
 - CER: KasaSpeech 38.2 → 6.5; ours en–ga 43.1 → 25.0.
