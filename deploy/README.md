@@ -20,7 +20,7 @@ rsync -avP results/lid.json <server>:kasa/results/
 ```bash
 ssh <server>
 cd kasa
-HASH=$(openssl passwd -apr1 '<password>' | sed 's/\$/$$/g')
+HASH=$(openssl passwd -apr1 '<password>')   # passed through the environment: do not double the $ signs
 KASA_AUTH="kasa:$HASH" docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
