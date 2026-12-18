@@ -44,6 +44,15 @@ def _prep(text, loose):
     return [fold_letters(x) for x in w] if loose else w
 
 
+# English hesitations only: "eh", "ah", "em" are left alone because they can be Twi or Ga words.
+FILLERS = {"err", "erhh", "erm", "uh", "um", "uhm", "hmm"}
+
+
+def drop_fillers(text):
+    """For a secondary score: our references transcribe hesitations, which Whisper never writes."""
+    return " ".join(w for w in words(text) if w not in FILLERS)
+
+
 def wer(refs, hyps, loose=False):
     """Corpus WER = total word errors / total reference words."""
     errors = total = 0

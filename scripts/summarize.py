@@ -66,6 +66,10 @@ def main(a):
     rows = [[s] + [pct((get(s, t, "plain") or {}).get("wer_loose")) for t in TESTS] for s in SYSTEMS]
     out += ["### Loose WER % (ɛ/ɔ folded to e/o)", "", table(["system"] + TESTS, rows), ""]
 
+    rows = [[s] + [pct((get(s, t, "plain") or {}).get("wer_no_fillers")) for t in TESTS] for s in SYSTEMS]
+    out += ["### WER % without hesitations (err, erhh, um, ... removed from both sides)", "",
+            table(["system"] + TESTS, rows), ""]
+
     md = "\n".join(out)
     print(md)
     if a.out:

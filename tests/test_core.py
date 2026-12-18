@@ -99,3 +99,9 @@ def test_translate_mixed_keeps_english_spans():
 
     out = translate_mixed(lambda spans: [f"<{s}>." for s in spans], "Miyɛ headache kɛjɛ yesterday", Tagger(), "en-ga")
     assert out == "<miyɛ> headache <kɛjɛ> yesterday"
+
+
+def test_drop_fillers_keeps_local_words():
+    from csasr.eval.metrics import drop_fillers
+    assert drop_fillers("Nkɔ paracetamol shi pain err eyaaa") == "nkɔ paracetamol shi pain eyaaa"
+    assert drop_fillers("eh me ya") == "eh me ya"

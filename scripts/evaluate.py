@@ -11,7 +11,7 @@
 import argparse
 import json
 
-from csasr.eval.metrics import cer, switch_point_wer, wer, wer_by_language, wer_ci
+from csasr.eval.metrics import drop_fillers, cer, switch_point_wer, wer, wer_by_language, wer_ci
 from csasr.lid.char_ngram import CharNgramTagger, languages_for
 from csasr.lm.ngram import TrigramLM, rescore
 from csasr.text import words
@@ -36,7 +36,8 @@ def tune(rows, lm):
 def scores(refs, hyps, tags):
     return {"wer": wer(refs, hyps), "cer": cer(refs, hyps), "wer_loose": wer(refs, hyps, loose=True),
             "wer_by_language": wer_by_language(refs, hyps, tags),
-            "switch_points": switch_point_wer(refs, hyps, tags), "wer_ci95": list(wer_ci(refs, hyps))}
+            "switch_points": switch_point_wer(refs, hyps, tags), "wer_ci95": list(wer_ci(refs, hyps)),
+            "wer_no_fillers": wer([drop_fillers(r) for r in refs], [drop_fillers(h) for h in hyps])}
 
 
 def main(a):
