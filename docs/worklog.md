@@ -73,12 +73,14 @@ Test sets: KasaSpeech test 500 clips; our English–Ga recordings 25 clips (1 sp
 | **+ LoRA + n-gram LM** | **12.3** | 58.6 | 9.6 | **44.0** |
 | + full fine-tuning | 15.4 [13.1, 18.3] | 58.0 [48.2, 69.2] | 10.0 | 45.9 |
 | + full + n-gram LM | 13.4 | 61.1 | 8.7 | 46.0 |
-| + LoRA + 10k Ga Bible | TBD | TBD | TBD | TBD |
+| + LoRA + 10k Ga Bible | 16.7 [14.5, 19.2] | **54.9** [44.5, 66.7] | 12.4 | 46.4 |
+| + LoRA + 10k Ga Bible + n-gram LM | 15.6 | **51.2** | 10.4 | 46.1 |
 
 [95% bootstrap CI]. Ga-only is optimistic (train/test share sentences). LM weights tuned on KasaSpeech dev: α = 0.02 / 0.01 / 0.005 (zero-shot / LoRA / full), β = 0 / 0.05 / 0.05. Zero-shot and LoRA KasaSpeech WER moved by 0.1 (62.8→62.7, 13.2→13.3) when re-decoded with plain beam search; the re-decoded numbers are used everywhere.
 
 Paired bootstrap (1000 resamples, same clips; `scripts/compare.py`):
 - RQ1, ours en–ga: zero-shot → LoRA −11.7 points, P(LoRA better) = 0.995; zero-shot → full −12.3, P = 0.973.
+- Extra Ga (Bible) on ours en–ga: LoRA → LoRA + Ga Bible −3.7 points, P = 0.76 (right direction, not significant on 25 clips); zero-shot → LoRA + Ga Bible −15.4, P = 0.996. Ga words 89.8 → 83.1, near switch 76.7 → 69.9. Cost: KasaSpeech 13.3 → 16.7 (it used 16k instead of 20k KasaSpeech clips to keep training time equal) and FISD Ga-only 9.6 → 12.4 (fewer repeated FISD prompts, i.e. less memorisation).
 - RQ2, KasaSpeech: P(full better than LoRA) = 0.001, i.e. LoRA is significantly better; ours en–ga: −0.6 points, P = 0.548 (tie).
 - LM rescoring (now that the 5-best lists are real) helps in every in-domain case: KasaSpeech zero-shot 62.7 → 61.7, LoRA 13.3 → 12.3, full 15.4 → 13.4; Ewe/Ga zero-shot by 6–8 points. On the unseen pair it helps zero-shot (70.4 → 67.9), is neutral for LoRA, and hurts full (58.0 → 61.1). This matches de Zuazo et al. (2025): n-gram LMs help most where the acoustic model is weakest.
 
@@ -90,9 +92,10 @@ Breakdown (WER on English words / local-language words; near a switch / away fro
 | Zero-shot | 40.4 / 97.0 | 75.1 / 49.8 | 41.7 / 120.3 | 82.2 / 60.7 |
 | LoRA | 8.6 / 20.4 | 14.8 / 11.6 | 40.8 / 89.8 | 76.7 / 43.8 |
 | Full | 10.0 / 23.5 | 17.3 / 13.4 | 39.8 / 89.8 | 76.7 / 42.7 |
+| LoRA + Ga Bible | 10.5 / 26.2 | 18.8 / 14.5 | 38.8 / 83.1 | 69.9 / 42.7 |
 
 95% bootstrap CIs, KasaSpeech (500 clips): zero-shot 62.8 [60.5, 65.1], LoRA 13.2 [11.6, 15.0], full 15.4 [13.1, 18.3].
-**RQ2: LoRA (1.44% of weights) is at least as good as full fine-tuning** (CIs overlap; paired test TBD). Likely factor: full fine-tuning
+**RQ2: LoRA (1.44% of weights) is at least as good as full fine-tuning** (CIs overlap; paired test P(full better) = 0.001 on KasaSpeech, tie on ours en–ga). Likely factor: full fine-tuning
 spent 500 of its 993 steps warming up to lr 1e-5 in a single epoch, so it is probably under-trained; more epochs could change this.
 
 Other numbers:
@@ -107,10 +110,12 @@ Other numbers:
   | Reference transcript (perfect ASR) | 21.0 | **50.1** | 45.7 |
   | LoRA transcript | 17.3 | **38.4** | – |
   | Zero-shot transcript | 14.1 | 37.2 | – |
+  | Full fine-tuning transcript | 17.0 | 39.6 | – |
+  | LoRA + Ga Bible transcript | 18.1 | **40.3** | – |
 
 ## 5. Negative results and caveats (report these honestly)
 
-- **N-gram LM rescoring did not help at first, because of a bug.** The 5-best lists held the same transcript 5 times (see 03:00), so the n-best oracle WER equalled the 1-best WER and tuning picked α = 0. Fixed; full fine-tuning and the extra-Ga run produce real 5-best lists, and base/LoRA n-best are re-generated after them. Result after the fix: TBD.
+- **N-gram LM rescoring did not help at first, because of a bug.** The 5-best lists held the same transcript 5 times (see 03:00), so the n-best oracle WER equalled the 1-best WER and tuning picked α = 0. Fixed; full fine-tuning and the extra-Ga run produce real 5-best lists, and base/LoRA n-best are re-generated after them. Result after the fix: rescoring helps in-domain (LoRA KasaSpeech 13.3 → 12.3) and for every zero-shot set, and gives the best English–Ga result (LoRA + Ga Bible 54.9 → 51.2); it hurts full fine-tuning on English–Ga (58.0 → 61.1).
 - **Whole-sentence machine translation is worse than no translation** on code-switched input (chrF 21.0 vs 45.7). Translating only the Ga spans fixes this (50.1).
 - **Ga-only WER is misleading** (9.6%) because FISD train and test share sentences; our English–Ga sentences show the real Ga gap (90% WER on Ga words).
 - English words in our English–Ga clips stay at ~41% WER even after fine-tuning. Part of this is the references themselves: misspellings ("heahache") and fillers ("err") that the model writes differently. Error analysis should separate these.

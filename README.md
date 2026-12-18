@@ -141,18 +141,45 @@ The original Ga audio on Ashesi's repository needs a login, so we load the Huggi
 
 ### Results
 
-> Filled in as runs finish. Every run is logged in [docs/experiments.md](docs/experiments.md).
-
-WER in %, lower is better. Test sets: KasaSpeech 500 clips, WAXAL Ewe 300, FISD Ga 300, our English–Ga recordings 25.
-
-| System | KasaSpeech (en–tw) | Ewe | Ga | Ours: en–ga |
+| System | KasaSpeech (en–tw) | Ewe | Ga only* | Ours: en–ga |
 |---|---|---|---|---|
-| Whisper-small, zero-shot | 62.8 | 116.2* | 127.2 | 70.4 |
-| + LoRA fine-tuning | **TBD** | **TBD** | **TBD** | **TBD** |
-| + full fine-tuning | **TBD** | **TBD** | **TBD** | **TBD** |
-| + LoRA + n-gram rescoring | **TBD** | **TBD** | **TBD** | **TBD** |
+| Whisper-small, zero-shot | 62.7 [60.4, 65.0] | 115.5 | 127.7 | 70.4 [60.5, 81.2] |
+| + n-gram LM rescoring | 61.7 | 109.9 | 119.8 | 67.9 |
+| LoRA fine-tuning | 13.3 [11.7, 15.0] | 44.6 | 9.6 | 58.6 [49.1, 69.5] |
+| + n-gram LM rescoring | **12.3** | **44.0** | 9.6 | 58.6 |
+| Full fine-tuning | 15.4 [13.1, 18.3] | 45.9 | 10.0 | 58.0 [48.2, 69.2] |
+| + n-gram LM rescoring | 13.4 | 46.0 | **8.7** | 61.1 |
+| LoRA + 10k Ga Bible clips | 16.7 [14.5, 19.2] | 46.4 | 12.4 | 54.9 [44.5, 66.7] |
+| + n-gram LM rescoring | 15.6 | 46.1 | 10.4 | **51.2** |
 
-\* On 184 of 300 clips; rerun pending. In the zero-shot baseline, local-language words are almost all wrong (Twi 97.0, Ga 120.3 WER, against about 41 for English words), and WER near a switch point is 21 to 25 points higher than away from it. n-gram rescoring gave no gain on the baseline. Breakdown: [model card](docs/model_card.md).
+WER in %, lower is better, [95% bootstrap CI]. Test sets: KasaSpeech 500 clips, WAXAL Ewe 300, FISD Ga 300, our English–Ga recordings 25 (one speaker).
+\* Optimistic: FISD Ga train and test share the same ~130 prompts. Our English–Ga recordings are the honest Ga test.
+
+| System, test set | CER | WER English words | WER local words | WER near switch | WER away from switch |
+|---|---|---|---|---|---|
+| Zero-shot, KasaSpeech | 38.3 | 40.3 | 97.0 (Twi) | 75.0 | 49.8 |
+| LoRA, KasaSpeech | 6.5 | 8.6 | 20.4 (Twi) | 14.9 | 11.6 |
+| Full, KasaSpeech | 9.1 | 10.0 | 23.5 (Twi) | 17.3 | 13.4 |
+| Zero-shot, ours en–ga | 43.0 | 41.7 | 120.3 (Ga) | 82.2 | 60.7 |
+| LoRA, ours en–ga | 25.0 | 40.8 | 89.8 (Ga) | 76.7 | 43.8 |
+| Full, ours en–ga | 26.3 | 39.8 | 89.8 (Ga) | 76.7 | 42.7 |
+| LoRA + Ga Bible, ours en–ga | 23.7 | 38.8 | 83.1 (Ga) | 69.9 | 42.7 |
+
+Paired bootstrap on our English–Ga clips: zero-shot → LoRA −11.7 points (P = 0.995); zero-shot → LoRA + Ga Bible −15.4 (P = 0.996); LoRA → LoRA + Ga Bible −3.7 (P = 0.76, not significant on 25 clips). On KasaSpeech, LoRA beats full fine-tuning (P = 0.999).
+
+chrF on our English–Ga recordings (Ga→English):
+
+| Transcript translated | Whole sentence | Ga spans only (tagger-guided) |
+|---|---|---|
+| Reference transcript (perfect ASR) | 21.0 | **50.1** |
+| Zero-shot output | 14.1 | 37.2 |
+| LoRA output | 17.3 | 38.4 |
+| Full fine-tuning output | 17.0 | 39.6 |
+| LoRA + Ga Bible output | 18.1 | **40.3** |
+
+Copying the input untranslated scores 45.7, so whole-sentence translation is worse than none: OPUS-MT garbles the English half of a mixed sentence. Translating only the Ga stretches found by our tagger fixes this.
+
+Full breakdown, decisions and references: [docs/worklog.md](docs/worklog.md) and the [model card](docs/model_card.md).
 
 ## Quick start
 
