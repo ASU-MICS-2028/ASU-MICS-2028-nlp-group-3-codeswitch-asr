@@ -2,7 +2,7 @@
 import numpy as np
 
 from csasr.data.mix import join
-from csasr.eval.metrics import align, switch_point_wer, wer, wer_by_language
+from csasr.eval.metrics import align, paired_bootstrap, switch_point_wer, wer, wer_by_language, wer_ci
 from csasr.lid.char_ngram import CharNgramTagger, languages_for
 from csasr.lm.ngram import TrigramLM, rescore
 from csasr.text import fold_letters, normalize
@@ -33,6 +33,15 @@ def test_per_language_and_switch_points():
     assert by_lang["en"] == 0 and by_lang["tw"] > 0
     sw = switch_point_wer(ref, hyp, tags, window=1)
     assert sw["near_words"] == 2  # "ya" and "since" sit next to the switch
+
+
+def test_bootstrap_ci_and_paired():
+    refs = ["I have fever", "me tirim yɛ me ya", "since yesterday", "take this twice a day"] * 5
+    noisy = ["I halve fevr", "me tirim ye me ya", "since yesterday", "take this twice day"] * 5
+    lo, hi = wer_ci(refs, noisy, n=200)
+    assert lo <= wer(refs, noisy) <= hi
+    assert wer_ci(refs, refs, n=50) == (0.0, 0.0)
+    assert paired_bootstrap(refs, noisy, refs, n=200) > 0.95
 
 
 def test_char_ngram_tagger():

@@ -1,0 +1,16 @@
+{
+  "accuracy": 0.9382716049382716,
+  "words": 162,
+  "per_language": {
+    "gaa": 0.8656716417910447,
+    "en": 0.9894736842105263
+  },
+  "switch_precision": 0.875,
+  "switch_recall": 0.7446808510638298,
+  "switch_f1": 0.8045977011494252,
+  "gold_switches": 47,
+  "gold": "data/gold/en-ga_tags.tsv",
+  "pair": "en-ga",
+  "switch_penalty": 2.0,
+  "sentences": 25
+}

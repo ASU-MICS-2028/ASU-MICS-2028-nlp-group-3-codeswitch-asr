@@ -8,6 +8,8 @@ Error attribution:
 - substitution / deletion -> the reference word it replaced or dropped
 - insertion -> the reference word just before it (or the first word)
 """
+import numpy as np
+
 from ..text import fold_letters, words
 
 
@@ -50,6 +52,36 @@ def wer(refs, hyps, loose=False):
         errors += sum(op != "ok" for op, _, _ in align(rw, hw))
         total += len(rw)
     return errors / max(total, 1)
+
+
+def _clip_counts(refs, hyps, loose=False):
+    """Per-clip (errors, reference words) as numpy arrays."""
+    e, t = [], []
+    for r, h in zip(refs, hyps):
+        rw, hw = _prep(r, loose), _prep(h, loose)
+        e.append(sum(op != "ok" for op, _, _ in align(rw, hw)))
+        t.append(len(rw))
+    return np.array(e), np.array(t)
+
+
+def _resample(n_clips, n, seed):
+    return np.random.default_rng(seed).integers(0, n_clips, size=(n, n_clips))
+
+
+def wer_ci(refs, hyps, n=1000, seed=0, loose=False):
+    """95% bootstrap CI of corpus WER, resampling clips with replacement. Returns (low, high)."""
+    e, t = _clip_counts(refs, hyps, loose)
+    idx = _resample(len(e), n, seed)
+    w = e[idx].sum(1) / np.maximum(t[idx].sum(1), 1)
+    return float(np.percentile(w, 2.5)), float(np.percentile(w, 97.5))
+
+
+def paired_bootstrap(refs, hyps_a, hyps_b, n=1000, seed=0):
+    """Fraction of clip resamples where system b has lower WER than system a."""
+    ea, t = _clip_counts(refs, hyps_a)
+    eb, _ = _clip_counts(refs, hyps_b)
+    idx = _resample(len(t), n, seed)
+    return float(np.mean(eb[idx].sum(1) < ea[idx].sum(1)))  # same denominators, so compare errors
 
 
 def cer(refs, hyps, loose=False):

@@ -83,7 +83,7 @@ def main(a):
                                                  target_modules=["q_proj", "v_proj"]))
         model.print_trainable_parameters()
 
-    train = short_enough(training_mix(a.kasa_limit, a.ewe_limit, a.ga_folder, a.ga_limit))
+    train = short_enough(training_mix(a.kasa_limit, a.ewe_limit, a.ga_folder, a.ga_limit, a.ga_more_limit))
     dev = short_enough(kasaspeech("validation", 500))
     try:
         from datasets import concatenate_datasets
@@ -123,6 +123,7 @@ if __name__ == "__main__":
     p.add_argument("--kasa_limit", type=int, default=20000)
     p.add_argument("--ewe_limit", type=int, default=6000)
     p.add_argument("--ga_limit", type=int, default=6000)
+    p.add_argument("--ga_more_limit", type=int, default=0, help="extra Ga Bible clips (0 = off)")
     p.add_argument("--epochs", type=float, default=1)
     p.add_argument("--batch", type=int, default=16)
     p.add_argument("--accum", type=int, default=2)

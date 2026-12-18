@@ -58,7 +58,7 @@ flowchart LR
     E --> F["📝 Transcript<br/>exactly as spoken"]
     F --> G["Character n-gram<br/>language tagger"]
     G --> H["🏷️ Language of<br/>each word"]
-    F --> I["NLLB-200<br/>translation"]
+    F --> I["NLLB-200 / OPUS-MT<br/>translation"]
     I --> J["🇬🇧 English draft<br/>for the clinician"]
 
     classDef asr fill:#dbeafe,stroke:#3b82f6,color:#1e3a8a
@@ -75,7 +75,7 @@ flowchart LR
 | 2. Fine-tuning | Train on KasaSpeech + Ewe + Ga; **LoRA** (1.4% of weights) vs **full** fine-tuning | `scripts/finetune.py` | Transfer learning, PEFT |
 | 3. Word n-gram LM | Trigram model re-ranks Whisper's top-5 guesses, preferring real words in likely order | `src/csasr/lm/ngram.py` | **N-gram language models** |
 | 4. Language tagging | Character n-grams per language + Viterbi with a switch penalty label each word | `src/csasr/lid/char_ngram.py` | **Character n-grams**, HMM-style decoding |
-| 5. Translation | Meta's NLLB-200 turns the mixed transcript into English | `scripts/translate.py` | Machine translation |
+| 5. Translation | Meta's NLLB-200 (Twi, Ewe) or OPUS-MT (Ga, which NLLB lacks) turns the mixed transcript into English | `scripts/translate.py`, `src/csasr/mt.py` | Machine translation |
 
 <details>
 <summary><b>Example: what the output looks like</b></summary>
@@ -119,8 +119,10 @@ best = argmax  whisper_score + α · lm_logprob + β · number_of_words
 |---|---|---|---|---|
 | [KasaSpeech](https://huggingface.co/datasets/ghanaopenai/Ghana_English-Twi_Code-switching_Speech) (KNUST Responsible AI Lab, 2026) | English–Twi | ~95 h of human-transcribed code-switched speech | Apache 2.0 | Train + test |
 | [WAXAL](https://huggingface.co/datasets/google/WaxalNLP) (Google and African partners, 2026) | Ewe, Akan | Image-prompted natural speech | CC BY 4.0 | Train + test |
-| [Financial Inclusion Speech Dataset](https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset) (Ashesi & Nokwary, 2022) | Ga | Financial-domain speech | CC BY 4.0 | Train |
-| **Our recordings** | English–Ewe, English–Ga | Role-played doctor–patient sentences, with consent | Private | **Test only** |
+| [Financial Inclusion Speech Dataset](https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset) (Ashesi & Nokwary, 2022), via its Hugging Face repackage [ga-multispeaker-speech-text-20k](https://huggingface.co/datasets/ghanaopenai/ga-multispeaker-speech-text-20k) | Ga | Read financial-domain prompts (~130 distinct sentences, ~200 speakers) | CC BY-NC 4.0 | Train + test (train and test share sentences, so Ga-only WER is optimistic) |
+| **Our recordings** | English–Ga | 25 role-played doctor–patient sentences, one speaker, with consent | Private | **Test only** |
+
+The original Ga audio on Ashesi's repository needs a login, so we load the Hugging Face repackage. We dropped the planned English–Ewe recordings for time; Ewe is still trained on and tested on its own. Text for the tagger and LM: WikiText-2 (English), WAXAL transcripts (Twi, Ewe), FISD transcripts plus 15,000 sentences from [english-ga-sentence-pairs-400k](https://huggingface.co/datasets/ghananlpcommunity/english-ga-sentence-pairs-400k) (Ga). Details: [data statement](docs/data_statement.md).
 
 > **No audio is ever committed to this repository.** Our recordings stay private and are deleted after grading. See the [data statement](docs/data_statement.md) and the [recording guide](docs/recording/README.md).
 
@@ -141,12 +143,16 @@ best = argmax  whisper_score + α · lm_logprob + β · number_of_words
 
 > Filled in as runs finish. Every run is logged in [docs/experiments.md](docs/experiments.md).
 
-| System | KasaSpeech (en–tw) | Ewe | Ga | Ours: en–ee | Ours: en–ga |
-|---|---|---|---|---|---|
-| Whisper-small, zero-shot | – | – | – | – | – |
-| + LoRA fine-tuning | – | – | – | – | – |
-| + full fine-tuning | – | – | – | – | – |
-| + LoRA + n-gram rescoring | – | – | – | – | – |
+WER in %, lower is better. Test sets: KasaSpeech 500 clips, WAXAL Ewe 300, FISD Ga 300, our English–Ga recordings 25.
+
+| System | KasaSpeech (en–tw) | Ewe | Ga | Ours: en–ga |
+|---|---|---|---|---|
+| Whisper-small, zero-shot | 62.8 | 116.2* | 127.2 | 70.4 |
+| + LoRA fine-tuning | **TBD** | **TBD** | **TBD** | **TBD** |
+| + full fine-tuning | **TBD** | **TBD** | **TBD** | **TBD** |
+| + LoRA + n-gram rescoring | **TBD** | **TBD** | **TBD** | **TBD** |
+
+\* On 184 of 300 clips; rerun pending. In the zero-shot baseline, local-language words are almost all wrong (Twi 97.0, Ga 120.3 WER, against about 41 for English words), and WER near a switch point is 21 to 25 points higher than away from it. n-gram rescoring gave no gain on the baseline. Breakdown: [model card](docs/model_card.md).
 
 ## Quick start
 
@@ -159,29 +165,30 @@ pip install -e ".[dev]"
 pytest            # 7 tests: text clean-up, metrics, tagger, n-gram LM, clip mixing
 ```
 
-### Full pipeline (Colab or Kaggle, GPU)
+### Full pipeline (Colab, GPU)
 
-Group workspace: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr/blob/main/notebooks/colab.ipynb) (setup + one section per role; outputs saved to the shared `CSASR` Drive folder).
+Group workspace: [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr/blob/main/notebooks/colab.ipynb) [`notebooks/colab.ipynb`](notebooks/colab.ipynb): setup + one section per role; outputs saved to the shared `CSASR` Drive folder. We ran everything on one NVIDIA L4 (24 GB, bf16) on Colab Pro.
 
 ```python
 !git clone https://github.com/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr.git
 %cd ASU-MICS-2028-nlp-group-3-codeswitch-asr
-!pip install -q -e ".[gpu]"
+!pip install -q -e ".[gpu,text]"
 import os; os.environ["HF_HOME"] = "/content/hf_cache"     # Kaggle: /kaggle/working/hf_cache
-!git clone --depth 1 https://github.com/Ashesi-Org/Financial-Inclusion-Speech-Dataset data/fisd
 ```
+
+All data, Ga included, loads from Hugging Face; no `--ga_folder` is needed. Once `results/lid.json`, `results/lm.json` (steps 6–7) and our English–Ga clips in `data/recordings/en-ga` exist, **`bash scripts/run_all.sh`** runs steps 3–5 and 8 in order (LoRA, baseline, full; predictions and scores on every test set). It checkpoints every 200 steps and skips finished work, so re-running it resumes after a Colab disconnect.
 
 | Step | Command |
 |---|---|
 | 1. Smoke test (≈5 min) | `python scripts/finetune.py --mode lora --out runs/smoke --max_steps 20 --kasa_limit 200` |
 | 2. Baseline | `python scripts/transcribe.py --model openai/whisper-small --test kasa --limit 500 --out results/base_kasa.jsonl` |
-| 3. Train LoRA | `python scripts/finetune.py --mode lora --out runs/lora --ga_folder data/fisd/<Ga folder> --bf16` |
-| 4. Train full | `python scripts/finetune.py --mode full --out runs/full --ga_folder data/fisd/<Ga folder> --bf16` |
-| 5. Predict | `python scripts/transcribe.py --model runs/lora/final --test kasa --out results/lora_kasa.jsonl` (also `--test ewe`, `--test ours`) |
-| 6. Text files | `python scripts/export_text.py --ga_folder data/fisd/<Ga folder>` then add `data/text/en.txt` |
+| 3. Train LoRA | `python scripts/finetune.py --mode lora --out runs/lora --bf16 --batch 32 --accum 1` |
+| 4. Train full | `python scripts/finetune.py --mode full --out runs/full --bf16 --batch 32 --accum 1` |
+| 5. Predict | `python scripts/transcribe.py --model runs/lora/final --test kasa --out results/lora_kasa.jsonl` (also `--test ewe`, `--test ga`, `--test ours --ours_folder data/recordings/en-ga --ours_lang en-ga`) |
+| 6. Text files | `python scripts/export_text.py` then add `data/text/en.txt` (WikiText-2) |
 | 7. Tagger + LM | `python scripts/build_lid.py` and `python scripts/build_lm.py` |
 | 8. Score | `python scripts/evaluate.py --pred results/lora_kasa.jsonl --lid results/lid.json --lm results/lm.json --out results/lora_kasa_scores.json` |
-| 9. Translate | `python scripts/translate.py --pred results/lora_ours_ee.jsonl --src ewe_Latn --out results/tr_ee.jsonl --gpu` |
+| 9. Translate | `python scripts/translate.py --pred results/lora_ours_ga.jsonl --lang gaa --out results/tr_ga.jsonl --gpu` |
 | 10. Demo | `MODEL=runs/lora/final python app/app.py` (prints a public Gradio link) |
 
 > Use `--bf16` on A100/L4 GPUs; leave it off on a T4. Add `--no_repeat 4` to `transcribe.py` to curb Whisper's repetition loops (seen in Prosit 3).
@@ -192,7 +199,7 @@ import os; os.environ["HF_HOME"] = "/content/hf_cache"     # Kaggle: /kaggle/wor
 ASU-MICS-2028-nlp-group-3-codeswitch-asr/
 ├── src/csasr/
 │   ├── text.py              normalize(): one clean-up for every reference and output (shared contract)
-│   ├── data/sources.py      loaders: KasaSpeech, WAXAL, Financial Inclusion Ga, our recordings
+│   ├── data/sources.py      loaders: KasaSpeech, WAXAL, Financial Inclusion Ga (Hugging Face), our recordings
 │   ├── data/mix.py          artificial mixed clips (backup test set)
 │   ├── lid/char_ngram.py    word-level language tagger (character n-grams + Viterbi)
 │   ├── lm/ngram.py          word trigram LM + n-best rescoring

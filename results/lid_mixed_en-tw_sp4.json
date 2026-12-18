@@ -1,0 +1,16 @@
+{
+  "accuracy": 0.9226618705035972,
+  "words": 556,
+  "per_language": {
+    "tw": 0.8186274509803921,
+    "en": 0.9829545454545454
+  },
+  "switch_precision": 0.8571428571428571,
+  "switch_recall": 0.6666666666666666,
+  "switch_f1": 0.75,
+  "gold_switches": 135,
+  "gold": "docs/gold/kasa_test60_tags.tsv",
+  "pair": "en-tw",
+  "switch_penalty": 4.0,
+  "sentences": 60
+}

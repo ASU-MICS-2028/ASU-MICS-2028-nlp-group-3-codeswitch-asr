@@ -27,3 +27,7 @@ predict runs/lora/final lora
 predict openai/whisper-small base
 [ -f runs/full/final/config.json ] || python scripts/finetune.py --mode full --out runs/full $B --batch 32 --accum 1 --workers 8
 predict runs/full/final full
+# Extra: LoRA with 10k more varied Ga clips (Bible readings). Still no English-Ga mixed audio, so RQ1 stays clean.
+[ -f runs/lora_gamore/final/config.json ] || python scripts/finetune.py --mode lora --out runs/lora_gamore $B --batch 32 --accum 1 \
+  --workers 8 --kasa_limit 16000 --ewe_limit 4000 --ga_limit 4000 --ga_more_limit 10000
+predict runs/lora_gamore/final lora_gamore
