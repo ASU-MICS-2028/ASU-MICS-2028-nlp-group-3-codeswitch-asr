@@ -1,6 +1,5 @@
 # On the server (Coolify's Traefik owns ports 80/443 and issues the certificate):
-#   KASA_AUTH='<user:apr1-hash>' docker compose -f deploy/docker-compose.yml up -d --build
-# Make the hash: openssl passwd -apr1 '<password>' (through the environment as here, keep single $ signs)
+#   docker compose -f deploy/docker-compose.yml up -d --build
 services:
   kasa:
     build: {context: .., dockerfile: deploy/Dockerfile}
@@ -20,8 +19,6 @@ services:
       - traefik.http.routers.kasa.entrypoints=https
       - traefik.http.routers.kasa.tls=true
       - traefik.http.routers.kasa.tls.certresolver=letsencrypt
-      - traefik.http.routers.kasa.middlewares=kasa-auth
-      - traefik.http.middlewares.kasa-auth.basicauth.users=${KASA_AUTH}
       - traefik.http.routers.kasa-http.rule=Host(`kasa.mesorablocks.online`)
       - traefik.http.routers.kasa-http.entrypoints=http
       - traefik.http.routers.kasa-http.middlewares=kasa-https

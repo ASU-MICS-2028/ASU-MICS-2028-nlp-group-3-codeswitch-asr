@@ -20,12 +20,11 @@ rsync -avP results/lid.json <server>:kasa/results/
 ```bash
 ssh <server>
 cd kasa
-HASH=$(openssl passwd -apr1 '<password>')   # passed through the environment: do not double the $ signs
-KASA_AUTH="kasa:$HASH" docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
 Traefik routes `kasa.mesorablocks.online` to the container, gets a Let's Encrypt certificate (HTTPS is needed for the
-phone microphone), redirects http to https, and asks for the password. The container exposes no port of its own.
+phone microphone), redirects http to https. The app is public: anyone with the link can use it. The container exposes no port of its own.
 The first English–Twi recording downloads NLLB-200 (2.5 GB) into a volume, so it is slow once.
 To enable the Claude extraction engine, add `ANTHROPIC_API_KEY=...` before `docker compose`.
 
