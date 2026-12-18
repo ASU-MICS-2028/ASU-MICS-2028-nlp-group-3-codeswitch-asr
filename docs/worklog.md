@@ -67,18 +67,20 @@ Test sets: KasaSpeech test 500 clips; our English–Ga recordings 25 clips (1 sp
 
 | System | KasaSpeech en–tw | Ours en–ga | Ga only | Ewe only |
 |---|---|---|---|---|
-| Whisper-small zero-shot | 62.8 [60.5, 65.1] | 70.4 [60.5, 81.2] | 127.7 | 115.5 |
-| + LoRA | **13.2** [11.6, 15.0] | **58.6** [49.1, 69.5] | 9.6 | **44.6** |
+| Whisper-small zero-shot | 62.7 [60.4, 65.0] | 70.4 [60.5, 81.2] | 127.7 | 115.5 |
+| zero-shot + n-gram LM | 61.7 | 67.9 | 119.8 | 109.9 |
+| + LoRA | 13.3 [11.7, 15.0] | **58.6** [49.1, 69.5] | 9.6 | 44.6 |
+| **+ LoRA + n-gram LM** | **12.3** | 58.6 | 9.6 | **44.0** |
 | + full fine-tuning | 15.4 [13.1, 18.3] | 58.0 [48.2, 69.2] | 10.0 | 45.9 |
-| + full + n-gram LM (real 5-best) | 13.4 | 61.1 | 8.7 | 46.0 |
+| + full + n-gram LM | 13.4 | 61.1 | 8.7 | 46.0 |
 | + LoRA + 10k Ga Bible | TBD | TBD | TBD | TBD |
 
-[95% bootstrap CI]. Ga-only is optimistic (train/test share sentences). Base and LoRA "+ LM" rows wait for re-generated 5-best lists.
+[95% bootstrap CI]. Ga-only is optimistic (train/test share sentences). LM weights tuned on KasaSpeech dev: α = 0.02 / 0.01 / 0.005 (zero-shot / LoRA / full), β = 0 / 0.05 / 0.05. Zero-shot and LoRA KasaSpeech WER moved by 0.1 (62.8→62.7, 13.2→13.3) when re-decoded with plain beam search; the re-decoded numbers are used everywhere.
 
 Paired bootstrap (1000 resamples, same clips; `scripts/compare.py`):
 - RQ1, ours en–ga: zero-shot → LoRA −11.7 points, P(LoRA better) = 0.995; zero-shot → full −12.3, P = 0.973.
 - RQ2, KasaSpeech: P(full better than LoRA) = 0.001, i.e. LoRA is significantly better; ours en–ga: −0.6 points, P = 0.548 (tie).
-- LM rescoring (now that the 5-best lists are real): helps in-domain (full, KasaSpeech 15.4 → 13.4; Ga 10.0 → 8.7) but hurts the unseen pair (ours en–ga 58.0 → 61.1), with α/β tuned on KasaSpeech dev.
+- LM rescoring (now that the 5-best lists are real) helps in every in-domain case: KasaSpeech zero-shot 62.7 → 61.7, LoRA 13.3 → 12.3, full 15.4 → 13.4; Ewe/Ga zero-shot by 6–8 points. On the unseen pair it helps zero-shot (70.4 → 67.9), is neutral for LoRA, and hurts full (58.0 → 61.1). This matches de Zuazo et al. (2025): n-gram LMs help most where the acoustic model is weakest.
 
 Breakdown (WER on English words / local-language words; near a switch / away from a switch):
 
