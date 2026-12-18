@@ -22,6 +22,8 @@ from csasr.usage import UsageLog
 PAIRS = [{"id": "en-tw", "name": "English + Twi"}, {"id": "en-ga", "name": "English + Ga"}]
 # Offline WER % on our frozen test sets (KasaSpeech English-Twi, our English-Ga recordings): docs/worklog.md.
 MODELS = {
+    "auto": {"name": "Auto: best for the language pair", "path": None, "offline": {"kasa": 13.3, "ours_ga": 54.9},
+             "description": "LoRA for English–Twi, LoRA + extra Ga for English–Ga (best on each in our tests)"},
     "lora": {"name": "LoRA fine-tuned", "path": "runs/lora/final", "offline": {"kasa": 13.3, "ours_ga": 58.6},
              "description": "Whisper-small + LoRA on English–Twi, Ewe and Ga"},
     "lora_gamore": {"name": "LoRA + extra Ga", "path": "runs/lora_gamore/final", "offline": {"kasa": 16.7, "ours_ga": 54.9},
@@ -31,7 +33,16 @@ MODELS = {
     "base": {"name": "Whisper-small (zero-shot)", "path": "openai/whisper-small", "offline": {"kasa": 62.7, "ours_ga": 70.4},
              "description": "No fine-tuning: the baseline"},
 }
-DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "lora")
+DEFAULT_MODEL = os.environ.get("DEFAULT_MODEL", "auto")
+BEST_FOR_PAIR = {"en-tw": "lora", "en-ga": "lora_gamore"}  # clinical test sets: Twi 35.4 vs 46.6, Ga 58.6 vs 54.9 WER
+
+
+def _resolve(model_id, pair):
+    """'auto' -> the best available model for the pair; sessions are logged under the model that actually ran."""
+    if model_id != "auto":
+        return model_id
+    best = BEST_FOR_PAIR[pair]
+    return best if _available(MODELS[best]) else "lora"
 AUDIO_DIR = "data/usage/audio"
 
 pipe = Pipeline(os.environ.get("LID", "results/lid.json"))
@@ -41,6 +52,8 @@ api = FastAPI(title="Code-switched clinical speech")
 
 def _available(m):
     """A local model needs its files here; the Hugging Face baseline downloads (or is cached) on first use."""
+    if m["path"] is None:  # auto
+        return True
     return "/" in m["path"] and not m["path"].startswith("runs/") or os.path.isfile(os.path.join(m["path"], "config.json"))
 
 
@@ -61,13 +74,14 @@ def settings():
                "available": _available(m), "reason": None if _available(m) else "Model files not on this server"}
               for k, m in MODELS.items()]
     return {"engines": engines, "pairs": PAIRS, "models": models, "default_model": DEFAULT_MODEL,
-            "model": MODELS[DEFAULT_MODEL]["path"], "device": pipe.device, "default_engine": "lexicon"}
+            "model": MODELS[DEFAULT_MODEL]["name"], "device": pipe.device, "default_engine": "lexicon"}
 
 
 @api.post("/api/transcribe")
 def transcribe(audio: UploadFile = File(...), pair: str = Form("en-tw"), engine: str = Form("lexicon"),
                model: str = Form(DEFAULT_MODEL), shadow: str = Form(""), keep_audio: str = Form("0")):
     _check(pair, engine, model)
+    model = _resolve(model, pair)
     if shadow:
         _check(pair, engine, shadow)
     data = audio.file.read()
@@ -81,6 +95,7 @@ def transcribe(audio: UploadFile = File(...), pair: str = Form("en-tw"), engine:
     result = pipe.run(samples, pair, engine, MODELS[model]["path"])
     sid = str(uuid.uuid4())
     result.update(session_id=sid, model_id=model, model=MODELS[model]["name"], shadow=None)
+    shadow = _resolve(shadow, pair) if shadow else ""
     if shadow and shadow != model:  # transcribed for comparison only: scored later against the clinician's correction
         result["shadow"] = {"model_id": shadow, "transcript": pipe.transcribe(samples, MODELS[shadow]["path"])}
     kept = keep_audio == "1"
