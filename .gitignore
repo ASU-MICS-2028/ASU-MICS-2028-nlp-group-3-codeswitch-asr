@@ -22,3 +22,4 @@ results/lm.json
 results/*_scores.json
 results/summary.md
 results/lid_mixed_*.json
+deploy/.kasa_password

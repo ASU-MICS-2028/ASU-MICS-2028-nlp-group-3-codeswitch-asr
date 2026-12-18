@@ -1,0 +1,32 @@
+# On the server (Coolify's Traefik owns ports 80/443 and issues the certificate):
+#   KASA_AUTH='<user:apr1-hash>' docker compose -f deploy/docker-compose.yml up -d --build
+# Make the hash: openssl passwd -apr1 '<password>'   (docker compose needs every $ doubled: sed 's/\$/$$/g')
+services:
+  kasa:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    container_name: kasa
+    restart: unless-stopped
+    volumes:
+      - ../runs:/app/runs:ro           # lora/, lora_gamore/, opus-mt-gaa-en/ (copied separately, not in git)
+      - kasa-hf:/app/hf                # NLLB + base Whisper, downloaded once
+      - kasa-usage:/app/data/usage     # usage log (corrections, feedback); audio only with consent
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}   # optional: enables the Claude extraction engine
+    networks: [coolify]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.kasa.rule=Host(`kasa.mesorablocks.online`)
+      - traefik.http.routers.kasa.entrypoints=https
+      - traefik.http.routers.kasa.tls=true
+      - traefik.http.routers.kasa.tls.certresolver=letsencrypt
+      - traefik.http.routers.kasa.middlewares=kasa-auth
+      - traefik.http.middlewares.kasa-auth.basicauth.users=${KASA_AUTH}
+      - traefik.http.routers.kasa-http.rule=Host(`kasa.mesorablocks.online`)
+      - traefik.http.routers.kasa-http.entrypoints=http
+      - traefik.http.routers.kasa-http.middlewares=kasa-https
+      - traefik.http.middlewares.kasa-https.redirectscheme.scheme=https
+      - traefik.http.services.kasa.loadbalancer.server.port=8000
+networks:
+  coolify: {external: true}
+volumes: {kasa-hf: {}, kasa-usage: {}}

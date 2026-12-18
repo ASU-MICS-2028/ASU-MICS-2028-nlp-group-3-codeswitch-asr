@@ -1,0 +1,10 @@
+.git
+runs
+data
+hf_cache
+web/node_modules
+web/dist
+results/*
+!results/lid.json
+**/__pycache__
+.gradio
