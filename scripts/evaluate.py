@@ -24,8 +24,8 @@ def read(path):
 
 def tune(rows, lm):
     best = (None, 9.9)
-    for alpha in (0.0, 0.1, 0.2, 0.3, 0.5, 0.8, 1.0):
-        for beta in (0.0, 0.5, 1.0):
+    for alpha in (0.0, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.3, 1.0):  # Whisper scores are per-token, the LM's per-sentence
+        for beta in (0.0, 0.01, 0.05, 0.2, 0.5):
             hyps = [rescore(r["nbest"], lm, alpha, beta) for r in rows]
             score = wer([r["ref"] for r in rows], hyps)
             if score < best[1]:

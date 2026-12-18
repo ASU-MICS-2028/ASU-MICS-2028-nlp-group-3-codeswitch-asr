@@ -14,6 +14,7 @@ import os
 
 import torch
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
+from transformers.generation import GenerationMixin
 
 from csasr.data.sources import folder_csv, ga, kasaspeech, waxal
 
@@ -34,12 +35,17 @@ def load_test(a):
 
 def decode(model, processor, feats, a):
     """Top-N guesses and scores for a batch. Out of GPU memory (long runaway outputs): split the batch in two."""
+    # Plain beam search: WhisperForConditionalGeneration.generate (transformers 5) returns the best beam
+    # N times instead of the N best, which left the n-gram LM nothing to re-rank.
+    prompt = [model.generation_config.decoder_start_token_id] + [
+        t for _, t in processor.get_decoder_prompt_ids(language="english", task="transcribe", no_timestamps=True)]
     try:
         with torch.no_grad():
-            out = model.generate(feats, language="english", task="transcribe", num_beams=a.beams,
-                                 num_return_sequences=a.nbest, max_new_tokens=225,
-                                 no_repeat_ngram_size=a.no_repeat, return_dict_in_generate=True,
-                                 output_scores=True)
+            out = GenerationMixin.generate(model, input_features=feats,
+                                           decoder_input_ids=torch.tensor([prompt] * len(feats), device=feats.device),
+                                           num_beams=a.beams, num_return_sequences=a.nbest, max_new_tokens=225,
+                                           no_repeat_ngram_size=a.no_repeat, return_dict_in_generate=True,
+                                           output_scores=True)
     except torch.OutOfMemoryError:
         if len(feats) == 1:
             raise
