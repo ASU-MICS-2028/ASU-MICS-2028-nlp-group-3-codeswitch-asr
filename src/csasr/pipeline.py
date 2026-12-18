@@ -3,6 +3,7 @@
 Used by the web app's API (app/server.py) and the Gradio demo (app/app.py).
 """
 import time
+from collections import OrderedDict
 
 import numpy as np
 import torch
@@ -38,21 +39,31 @@ def decode_bytes(data):
 
 
 class Pipeline:
-    def __init__(self, model, lid, device=None):
+    """Speech models are loaded on first use and at most two stay in memory (the active one and a shadow)."""
+
+    def __init__(self, lid, device=None, keep=2):
         self.device = device or ("cuda" if torch.cuda.is_available() else
                                  "mps" if torch.backends.mps.is_available() else "cpu")
-        self.model_name = model
-        self.processor = WhisperProcessor.from_pretrained(model)
-        self.model = WhisperForConditionalGeneration.from_pretrained(model).to(self.device).eval()
         self.tagger = CharNgramTagger.load(lid)
+        self._asr, self._keep = OrderedDict(), keep
         self._translators = {}
 
-    def transcribe(self, audio16k):
-        feats = self.processor.feature_extractor(audio16k, sampling_rate=SR, return_tensors="pt").input_features
+    def asr(self, path):
+        if path not in self._asr:
+            if len(self._asr) >= self._keep:
+                self._asr.popitem(last=False)
+            self._asr[path] = (WhisperProcessor.from_pretrained(path),
+                               WhisperForConditionalGeneration.from_pretrained(path).to(self.device).eval())
+        self._asr.move_to_end(path)
+        return self._asr[path]
+
+    def transcribe(self, audio16k, path):
+        processor, model = self.asr(path)
+        feats = processor.feature_extractor(audio16k, sampling_rate=SR, return_tensors="pt").input_features
         with torch.no_grad():
-            ids = self.model.generate(feats.to(self.device), language="english", task="transcribe", num_beams=5,
-                                      no_repeat_ngram_size=4, max_new_tokens=225)
-        return self.processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
+            ids = model.generate(feats.to(self.device), language="english", task="transcribe", num_beams=5,
+                                 no_repeat_ngram_size=4, max_new_tokens=225)
+        return processor.batch_decode(ids, skip_special_tokens=True)[0].strip()
 
     def translator(self, lang):
         if lang not in self._translators:  # loaded on first use: each model is a few hundred MB
@@ -64,7 +75,7 @@ class Pipeline:
         toks = words(text)
         tags = self.tagger.tag(toks, languages_for(pair)) if toks else []
         spans = language_spans(text, self.tagger, pair) if toks else []
-        result = {"transcript": text, "pair": pair, "model": self.model_name, "engine": engine,
+        result = {"transcript": text, "pair": pair, "engine": engine,
                   "words": [{"text": w, "lang": t} for w, t in zip(toks, tags)],
                   "spans": [{"lang": l, "text": s} for l, s in spans],
                   "switches": sum(a != b for a, b in zip(tags, tags[1:])),
@@ -89,9 +100,9 @@ class Pipeline:
             result["complaints_error"] = f"{chosen['name']} failed ({type(e).__name__})"
         return result
 
-    def run(self, audio16k, pair, engine="lexicon"):
+    def run(self, audio16k, pair, engine, path):
         t0 = time.time()
-        text = self.transcribe(audio16k)
+        text = self.transcribe(audio16k, path)
         t1 = time.time()
         result = self.analyze(text, pair, engine)
         result["duration_s"] = round(len(audio16k) / SR, 1)
