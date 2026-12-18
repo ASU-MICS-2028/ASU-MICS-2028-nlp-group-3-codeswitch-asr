@@ -53,7 +53,8 @@ class Pipeline:
             if len(self._asr) >= self._keep:
                 self._asr.popitem(last=False)
             self._asr[path] = (WhisperProcessor.from_pretrained(path),
-                               WhisperForConditionalGeneration.from_pretrained(path).to(self.device).eval())
+                               WhisperForConditionalGeneration.from_pretrained(path, dtype=torch.float32)  # fp16 on disk is fine
+                               .to(self.device).eval())
         self._asr.move_to_end(path)
         return self._asr[path]
 
