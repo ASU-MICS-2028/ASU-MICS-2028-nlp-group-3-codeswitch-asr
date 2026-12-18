@@ -35,6 +35,10 @@ versions:
 Ewe or Ga. We align the reference and output words ourselves (Levenshtein alignment) and charge each
 substitution or deletion to the reference word it affects, and each insertion to the reference word
 before it. Dividing by the number of reference words in each language gives a WER per language.
+The tagger labels held-out sentences correctly 94–96% of the time for English, Twi and Ewe, and 91% for
+Ga (after we added 15,000 varied Ga sentences to its training text; it was about 50% before), so the
+per-language figures rest on reliable labels. Each clip is tagged only with the languages it can
+contain (English plus Twi for KasaSpeech, English plus Ga for our recordings).
 Reporting only one average would hide a system that does well on English and badly on the local
 language (Koenecke et al., 2020).
 
@@ -86,8 +90,13 @@ These choices affect the numbers, so we state them:
   same amount, so the comparisons between systems still hold. [Or: we removed these clips; state which.]
 - **Hyphenated words.** KasaSpeech writes Twi-inflected English words with hyphens ("check-i",
   "a-lend-i", "m'a-book-i"). The shared clean-up turns a hyphen into a space, so "check-i" counts as two
-  words. 671 of 1,731 test references (39%) contain such words, adding 6.4% to the word count. [Keep or
-  change, after the group decides; see the note to the group.]
+  words. 671 of 1,731 test references (39%) contain such words, adding 6.4% to the word count. It also
+  creates switch points inside a single word ("a lend i" is tagged Twi, English, English): 606 of the
+  11,998 switch points in the KasaSpeech test set (5.1%) come from this. [Keep or change, after the group
+  decides; see the pull request.]
+- **Repetition loops at switches.** When Whisper repeats a phrase, the inserted words are charged to the
+  reference word before them. A loop that starts next to a switch therefore raises the switch-point WER.
+  The error analysis lists these clips separately.
 - **Digits vs number words.** References write some numbers as digits ("200 cedis") and some as
   words ("three days"). An output that writes the other form counts as an error.
 - **Domain.** KasaSpeech covers everyday topics (money, travel, phones), so it holds few medical words

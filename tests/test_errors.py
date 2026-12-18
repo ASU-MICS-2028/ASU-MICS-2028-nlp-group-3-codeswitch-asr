@@ -83,3 +83,12 @@ def test_scripts_end_to_end(tmp_path):
     assert "| + LoRA fine-tuning | 34.2 |" in out
     assert "-1.1" in out          # LM effect
     assert "WER at language switches" in out
+
+
+def test_show_alignment_crops_long_clips():
+    ref = " ".join(f"w{i}" for i in range(30))
+    hyp = ref.replace("w15", "x15")
+    out = show_alignment(ref, hyp, center=15, span=3)
+    top = out.splitlines()[0]
+    assert top.startswith("REF  …") and top.endswith("…")
+    assert "w12" in top and "w17" in top and "w11" not in top and "w18" not in top

@@ -169,14 +169,21 @@ def paired_bootstrap(refs, hyps_a, hyps_b, n=1000, seed=0, loose=False):
     return {"wer_a": _wer_of(a, range(m)), "wer_b": _wer_of(b, range(m)), "p_value": not_better / n}
 
 
-def show_alignment(ref, hyp, tags=None):
+def show_alignment(ref, hyp, tags=None, center=None, span=None):
     """Three aligned lines (REF, HYP and an error marker row) for the report, plus tags if given.
 
     S = substitution, D = deletion, I = insertion; '*' fills the gap left by a D or I.
+    center/span: show only reference words center-span .. center+span-1 (long clips); '…' marks a cut.
     """
     rw, hw = words(ref), words(hyp)
+    ops = align(rw, hw)
+    cut_left = cut_right = False
+    if center is not None and span is not None:
+        lo, hi = max(0, center - span), center + span
+        cut_left, cut_right = lo > 0, hi < len(rw)
+        ops = [o for o in ops if lo <= o[1] < hi]
     top, bottom, mark, lang = [], [], [], []
-    for op, i, j in align(rw, hw):
+    for op, i, j in ops:
         r = rw[i] if op != "ins" else "*"
         h = hw[j] if op != "del" else "*"
         width = max(len(r), len(h), 2)
@@ -185,7 +192,11 @@ def show_alignment(ref, hyp, tags=None):
         mark.append({"ok": "", "sub": "S", "del": "D", "ins": "I"}[op].ljust(width))
         if tags is not None:
             lang.append((tags[i] if op != "ins" else "").ljust(width))
-    lines = ["REF  " + " ".join(top), "HYP  " + " ".join(bottom), "     " + " ".join(mark)]
-    if tags is not None:
-        lines.append("LANG " + " ".join(lang))
-    return "\n".join(line.rstrip() for line in lines)
+    rows = [top, bottom, mark] + ([lang] if tags is not None else [])
+    for row, fill in zip(rows, ("…", "…", " ", " ")):
+        if cut_left:
+            row.insert(0, fill)
+        if cut_right:
+            row.append(fill)
+    labels = ["REF  ", "HYP  ", "     ", "LANG "]
+    return "\n".join((label + " ".join(row)).rstrip() for label, row in zip(labels, rows))

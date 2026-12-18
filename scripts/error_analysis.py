@@ -46,16 +46,44 @@ def tag_refs(rows, lid_path):
     return [tagger.tag(words(r["ref"]), languages_for(r["lang"]) if r.get("lang") else None) for r in rows]
 
 
-def switch_examples(refs, hyps, tags, k):
-    """Clips with the most errors charged to words next to a language switch."""
+SPAN = 6  # words shown either side of the point of interest in long clips
+
+
+def densest(ref, hyp, span=SPAN):
+    """Centre of the stretch of 2*span reference words with the most errors (where to crop an example)."""
+    charged = errors_by_word(words(ref), words(hyp))
+    if len(charged) <= 2 * span:
+        return None
+    sums = [sum(charged[max(0, c - span):c + span]) for c in range(len(charged))]
+    return max(range(len(charged)), key=sums.__getitem__)
+
+
+def example(ref, hyp, tags=None, center=None):
+    if center is None:
+        center = densest(ref, hyp)
+    if center is None:
+        return code(show_alignment(ref, hyp, tags))
+    return code(show_alignment(ref, hyp, tags, center=center, span=SPAN))
+
+
+def switch_examples(refs, hyps, tags, k, skip=()):
+    """(clip, switch position) for the clips with the most errors on the two words either side of one switch."""
     scored = []
     for idx, (r, h, t) in enumerate(zip(refs, hyps, tags)):
-        near = {i for s in range(1, len(t)) if t[s] != t[s - 1] for i in (s - 1, s)}
-        if not near:
+        if idx in skip:
             continue
         charged = errors_by_word(words(r), words(h))
-        scored.append((sum(charged[i] for i in near), idx))
-    return [idx for n, idx in sorted(scored, reverse=True)[:k] if n > 0]
+        for s in range(1, len(t)):
+            if t[s] != t[s - 1]:
+                scored.append((charged[s - 1] + charged[s], idx, s))
+    picked, seen = [], set()
+    for n, idx, s in sorted(scored, reverse=True):
+        if n > 0 and idx not in seen:
+            picked.append((idx, s))
+            seen.add(idx)
+        if len(picked) == k:
+            break
+    return picked
 
 
 def errors_by_language(refs, hyps, tags):
@@ -123,8 +151,9 @@ def main(a):
     for kind in ("repetition_loop", "missing_tail", "local_letters_lost"):
         if found[kind]:
             i = found[kind][0]
+            center = len(words(refs[i])) - 3 if kind == "missing_tail" else None
             md += [f"Example ({labels[kind].split(' (')[0].lower()}), clip {rows[i].get('id', i)}:", "",
-                   code(show_alignment(refs[i], hyps[i])), ""]
+                   example(refs[i], hyps[i], center=center), ""]
 
     # 4. Spelling variants vs real mishearing
     subs, dels, ins = confusions(refs, hyps)
@@ -165,12 +194,13 @@ def main(a):
                      [[lang, d["words"], pct(d["sub"] / d["words"]), pct(d["del"] / d["words"]),
                        pct(d["ins"] / d["words"]), pct((d["sub"] + d["del"] + d["ins"]) / d["words"])]
                       for lang, d in sorted(by_lang.items()) if d["words"]]), ""]
-        examples = switch_examples(refs, hyps, tags, a.examples)
+        examples = switch_examples(refs, hyps, tags, a.examples, skip=set(found["repetition_loop"]))
         if examples:
             md += ["## Errors at language switches", "",
-                   "Clips with the most errors on the two words either side of a switch.", ""]
-            for i in examples:
-                md += [f"Clip {rows[i].get('id', i)}:", "", code(show_alignment(refs[i], hyps[i], tags[i])), ""]
+                   "Clips with the most errors on the two words either side of a switch, leaving out repetition loops "
+                   f"(long clips cut to {SPAN} words either side).", ""]
+            for i, s in examples:
+                md += [f"Clip {rows[i].get('id', i)}:", "", example(refs[i], hyps[i], tags[i], center=s), ""]
 
     # 8. Worst clips
     per_clip = utterance_errors(refs, hyps)
@@ -178,7 +208,7 @@ def main(a):
     md += ["## Worst clips", ""]
     for i in worst[:a.examples]:
         e, n = per_clip[i]
-        md += [f"Clip {rows[i].get('id', i)}: {e} errors / {n} words", "", code(show_alignment(refs[i], hyps[i])), ""]
+        md += [f"Clip {rows[i].get('id', i)}: {e} errors / {n} words", "", example(refs[i], hyps[i]), ""]
 
     text = "\n".join(md)
     if a.out:
