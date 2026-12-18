@@ -7,7 +7,7 @@
 
 Input: the JSONL from scripts/transcribe.py ({"id", "lang", "ref", "hyp", ...} per line).
 --compare: another system's predictions on the same clips; adds a paired bootstrap test.
-Also writes a .json next to --out with the headline numbers, for scripts/make_tables.py.
+Also writes a .json next to --out with the headline numbers.
 """
 import argparse
 import json

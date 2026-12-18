@@ -218,7 +218,6 @@ All data, Ga included, loads from Hugging Face; no `--ga_folder` is needed. Once
 | 9. Translate | `python scripts/translate.py --pred results/lora_ours_ga.jsonl --lang gaa --out results/tr_ga.jsonl --gpu` |
 | 10. Demo | `MODEL=runs/lora/final python app/app.py` (prints a public Gradio link) |
 | 11. Error analysis (no GPU) | `python scripts/error_analysis.py --pred results/lora_kasa.jsonl --lid results/lid.json --compare results/base_kasa.jsonl --out results/lora_kasa_errors.md` |
-| 12. Report tables (no GPU) | `python scripts/make_tables.py --results results --out results/tables.md` |
 
 > Use `--bf16` on A100/L4 GPUs; leave it off on a T4. Add `--no_repeat 4` to `transcribe.py` to curb Whisper's repetition loops (seen in Prosit 3).
 
@@ -234,7 +233,7 @@ ASU-MICS-2028-nlp-group-3-codeswitch-asr/
 │   ├── lm/ngram.py          word trigram LM + n-best rescoring
 │   ├── eval/metrics.py      WER, CER, WER per language, WER at switch points
 │   └── eval/errors.py       error analysis: confusions, spelling variants, medical words, bootstrap intervals
-├── scripts/                 finetune · transcribe · export_text · build_lid · build_lm · evaluate · error_analysis · make_tables · translate
+├── scripts/                 finetune · transcribe · export_text · build_lid · build_lm · evaluate · error_analysis · translate
 ├── app/app.py               Gradio demo: microphone → transcript, language tags, translation
 ├── docs/
 │   ├── roles.md             tasks, owners, deadlines

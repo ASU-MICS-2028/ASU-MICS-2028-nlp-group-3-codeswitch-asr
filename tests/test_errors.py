@@ -75,15 +75,6 @@ def test_scripts_end_to_end(tmp_path):
     summary = json.loads((tmp_path / "lora_kasa_errors.json").read_text(encoding="utf-8"))
     assert summary["wer_loose"] == 0 and summary["wer"] > 0
 
-    (tmp_path / "lora_kasa_scores.json").write_text(json.dumps(
-        {"plain": {"wer": 0.342, "cer": 0.1, "wer_loose": 0.3, "wer_by_language": {"en": 0.2, "tw": 0.5},
-                   "switch_points": {"near_switch": 0.6, "away_from_switch": 0.3, "near_words": 10, "away_words": 50}},
-         "with_lm": {"alpha": 0.3, "beta": 0.5, "wer": 0.331, "cer": 0.1, "wer_loose": 0.29}}))
-    out = run("scripts/make_tables.py", "--results", str(tmp_path)).stdout
-    assert "| + LoRA fine-tuning | 34.2 |" in out
-    assert "-1.1" in out          # LM effect
-    assert "WER at language switches" in out
-
 
 def test_show_alignment_crops_long_clips():
     ref = " ".join(f"w{i}" for i in range(30))
