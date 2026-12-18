@@ -113,6 +113,20 @@ Other numbers:
   | Full fine-tuning transcript | 17.0 | 39.6 | – |
   | LoRA + Ga Bible transcript | 18.1 | **40.3** | – |
 
+## 4b. Key complaint extraction (web app)
+
+Patient sentences of our English–Ga recordings (rows 0–11; 17 gold complaints: symptoms, red flags, medications; gold from the speaker's English meanings, `data/gold/en-ga_complaints.json`, private). Clinical-lexicon engine, `scripts/eval_complaints.py`:
+
+| Transcript used | Precision | Recall | F1 |
+|---|---|---|---|
+| Reference (perfect recognition) | 1.00 | 0.82 | 0.90 |
+| LoRA + Ga Bible output | 1.00 | 0.53 | 0.69 |
+| LoRA output | 1.00 | 0.47 | 0.64 |
+| Full fine-tuning output | 1.00 | 0.41 | 0.58 |
+| Zero-shot output | 1.00 | 0.41 | 0.58 |
+
+The lexicon never invents a complaint; what it misses are complaints said only in Ga (dizzy, vomited, "my child"), and recall follows recognition quality. Two Ga words in the lexicon (musu = stomach, tsofa = medicine) also appear glossed in the test sentences, so Ga recall is optimistic; no further words were taken from the test set. A Claude engine is available behind a settings switch (off unless an API key is set, since it sends transcript text to an external service); it was not evaluated.
+
 ## 5. Negative results and caveats (report these honestly)
 
 - **N-gram LM rescoring did not help at first, because of a bug.** The 5-best lists held the same transcript 5 times (see 03:00), so the n-best oracle WER equalled the 1-best WER and tuning picked α = 0. Fixed; full fine-tuning and the extra-Ga run produce real 5-best lists, and base/LoRA n-best are re-generated after them. Result after the fix: rescoring helps in-domain (LoRA KasaSpeech 13.3 → 12.3) and for every zero-shot set, and gives the best English–Ga result (LoRA + Ga Bible 54.9 → 51.2); it hurts full fine-tuning on English–Ga (58.0 → 61.1).

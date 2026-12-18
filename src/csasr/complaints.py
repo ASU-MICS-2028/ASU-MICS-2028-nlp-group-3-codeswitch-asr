@@ -38,12 +38,13 @@ SYMPTOMS = [
 ]
 # Clinical words in the patient's own language, checked on the words as spoken, because the translation of
 # local body-part words is the weakest link ("me tirim yɛ me ya", my head hurts, came out as "my mind hurts").
-# Only words we are sure of: common Twi, and Ga words glossed in our English-Ga recordings.
+# Only words we are sure of: common Twi, and two Ga words also glossed in our English-Ga test recordings
+# (so recall on complaints said in Ga is optimistic). Words may carry a possessive prefix (Ga n-musu, "my stomach").
 # (pattern on the local span, label, needs a pain word in the same span)
 LOCAL = {
     "tw": [(r"tiri\w*|\bti\b", "Headache", True), (r"yafunu\w*", "Stomach pain", True),
            (r"nkoko\w*", "Chest pain / tightness", True), (r"atiridii|ɛhuru", "Fever", False), (r"ɛwa", "Cough", False)],
-    "gaa": [(r"musu\w*", "Stomach pain", True), (r"tsofa\w*", "Medicine (tsofa)", False)],
+    "gaa": [(r"\w*musu\w*", "Stomach pain", True), (r"\w*tsofa\w*", "Medicine (tsofa)", False)],
 }
 PAIN_WORDS = {"tw": r"\bya\b|yea", "gaa": r"\bwa\b|ewa|ŋɔ"}
 RED_FLAGS = {"Chest pain / tightness", "Difficulty breathing", "Bleeding", "Convulsions", "Fainting"}
