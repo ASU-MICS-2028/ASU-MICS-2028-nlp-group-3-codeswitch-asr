@@ -23,8 +23,9 @@ predict() {  # $1 = model, $2 = name used in results/
   done
 }
 
-predict openai/whisper-small base
+# LoRA first: the most important model is saved earliest if the runtime disconnects.
 [ -f runs/lora/final/config.json ] || python scripts/finetune.py --mode lora --out runs/lora $B --batch 32 --accum 1 --workers 8
 predict runs/lora/final lora
+predict openai/whisper-small base
 [ -f runs/full/final/config.json ] || python scripts/finetune.py --mode full --out runs/full $B --batch 32 --accum 1 --workers 8
 predict runs/full/final full
