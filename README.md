@@ -282,7 +282,7 @@ This is a research prototype, **not a clinical tool**. Every transcript must be 
 
 | Risk | Our response |
 |---|---|
-| Consent and privacy | Signed consent; role-played sentences only; recordings private and deleted after grading (Ghana Data Protection Act, 2012) |
+| Consent and privacy | Verbal consent confirmed by message (English–Ga volunteer speaker); role-played sentences only; recordings private and deleted after grading (Ghana Data Protection Act, 2012) |
 | Unequal performance across languages | WER reported per language, never only one average (Koenecke et al., 2020; Joshi et al., 2020) |
 | Clinical harm and over-trust | Clinician review; error analysis of drug names and numbers |
 | Whose spelling and dialect count | Spelling rules stated; strict and loose WER (Blodgett et al., 2020; Bird, 2020) |

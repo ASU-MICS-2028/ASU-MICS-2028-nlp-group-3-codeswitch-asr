@@ -1,0 +1,304 @@
+% Final report, ICS554 Natural Language Processing, Group 3.
+% Compile with XeLaTeX or LuaLaTeX (Overleaf: Menu > Compiler), NOT pdfLaTeX:
+% the Ghanaian letters (ɛ ɔ ŋ ɖ ƒ ʋ ɣ) are typed directly as Unicode.
+\documentclass[sigconf,nonacm]{acmart}
+
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+\citestyle{acmauthoryear}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{booktabs}
+\usepackage{array}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+% Chart colours (validated: CVD-safe pair; shapes and value labels carry identity too)
+\definecolor{nearc}{HTML}{257DE0}
+\definecolor{awayc}{HTML}{F47230}
+\definecolor{gridc}{HTML}{E2E2E2}
+\definecolor{inkc}{HTML}{555555}
+
+% Visible marker for anything still to fill in before submission
+\emergencystretch=1.5em
+\tolerance=2000
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+\begin{document}
+
+\title{Ghanaian Code-Switched Speech Recognition for Clinical Notes}
+\subtitle{ICS554 Natural Language Processing, Final Project, Group 3}
+
+\author{Henry Kofi Brandoh}
+\affiliation{\institution{Ashesi University}\city{Berekuso}\country{Ghana}}
+\author{Henry Olletey}
+\affiliation{\institution{Ashesi University}\city{Berekuso}\country{Ghana}}
+\author{Liza Aikins}
+\affiliation{\institution{Ashesi University}\city{Berekuso}\country{Ghana}}
+\author{Eugene Sewor}
+\affiliation{\institution{Ashesi University}\city{Berekuso}\country{Ghana}}
+
+\renewcommand{\shortauthors}{Brandoh, Olletey, Aikins and Sewor}
+
+\begin{abstract}
+Ghanaian patients often mix English with Twi, Ga or Ewe in a single sentence, and off-the-shelf speech recognisers lose exactly the local-language words. Code-switched training data exists only for English--Twi. We ask whether code-switching learned on that pair transfers to English--Ga, a pair with no mixed training data. We fine-tune Whisper-small on English--Twi code-switched speech (KasaSpeech) plus Ga and Ewe on their own, and test on new role-played clinical recordings in English--Twi and English--Ga. With LoRA, word error rate (WER) falls from 76.4\% to 35.4\% on clinical English--Twi but only from 70.4\% to 58.6\% on English--Ga ($p = 0.005$). Transfer occurs but stays about 23 points behind, with each set from a single speaker. Adding varied Ga speech and n-gram rescoring gives our best English--Ga result (51.2\%). LoRA, training 1.4\% of the weights, beats full fine-tuning on KasaSpeech (13.3\% vs 15.4\%, $p = 0.001$). Errors cluster where speakers switch language. Fine-tuning closes this gap on in-domain Twi, but not on new clinical speech for either pair. Finally, whole-sentence translation of mixed English--Ga scores below no translation at all (chrF 21.0 vs 45.7), whereas translating only the Ga spans found by a character n-gram tagger raises it to 50.1.
+
+\noindent\textbf{Code and data documentation:} \url{https://github.com/ASU-MICS-2028/ASU-MICS-2028-nlp-group-3-codeswitch-asr}
+\end{abstract}
+
+\keywords{code-switching, speech recognition, Whisper, LoRA, n-gram language models, Ghanaian languages, Twi, Ga, clinical documentation}
+
+\maketitle
+
+% =====================================================================
+\section{Problem Identification}
+
+\paragraph{The problem.} In Ghanaian clinics, patients and clinicians rarely speak one language at a time. A patient may say \emph{``Me tirim yɛ me ya since yesterday, and I have fever''} (``My head has been hurting since yesterday, and I have fever''), moving between Twi and English within one sentence. This is code-switching, the normal way many multilingual communities speak \citep{sitaram2019survey}. Ghana's official language is English, so clinical notes are written in English, but many patients describe their symptoms partly or wholly in Twi, Ga, Ewe or another Ghanaian language. Speech recognition could reduce the documentation burden on clinicians and capture the patient's own words. However, recognisers are built for one language at a time, and they fail on exactly the words the patient chose to say in their own language.
+
+\paragraph{How badly current systems fail.} We measured this directly. On English--Twi speech, Whisper-small \citep{radford2023whisper}, a widely used multilingual recogniser, gets about 40\% of English words wrong but 97\% of Twi words. On our English--Ga clinical recordings it gets 120\% of Ga words wrong (over 100\% because it inserts English-sounding words), and its errors are highest at the points where speakers switch language. A clinical note built from such a transcript keeps the English and loses the local-language words. When those words carry the complaint, the note loses the complaint. Prior work shows the same pattern more broadly: recognisers degrade on African-accented and clinical speech \citep{olatunji2023afrispeech}, and for Ghanaian health communication the limiting factor is in-domain data, not model capacity \citep{moore2026adolescent}.
+
+\paragraph{Why this matters in the African context.} Multilingual speech is the norm across Africa, not an edge case, yet most code-switching research covers high-resource pairs such as Mandarin--English and Hindi--English \citep{winata2023decades}, and African languages remain among the least resourced in NLP \citep{joshi2020state}. Ghana now has one large code-switched speech corpus, KasaSpeech, for English--Twi \citep{dotse2026kasaspeech}. As far as we could find, none exists for English--Ga, spoken in the Greater Accra region, or for English--Ewe. Work on South African code-switching shows that each new language pair has so far needed its own transcribed mixed speech \citep{vanderwesthuizen2018corpus}. Collecting such data for every Ghanaian language pair is slow and expensive. A practical question for Ghanaian speech technology is therefore whether mixing learned on the one pair with data can carry over to the others.
+
+\paragraph{Why it is technically challenging.} Four difficulties combine: there is no code-switched training data at all for English--Ga; Whisper has no language token for Twi, Ga or Ewe; the model must change language mid-sentence, often at a single word; and spelling is not standardised, so ``correct'' transcripts are themselves uncertain. Evaluating the system fairly also requires knowing the language of every word, so that errors can be attributed to English words, local-language words or switch points, rather than hidden in one average.
+
+\paragraph{Research questions.} We build a recogniser for Ghanaian code-switched clinical speech and ask:
+\begin{description}
+\item[RQ1 (main)] Can a model trained on English--Twi code-switching, plus Ga and Ewe on their own, transcribe English--Ga code-switching it has never heard?
+\item[RQ2] How much does fine-tuning improve on zero-shot Whisper, and does parameter-efficient LoRA match full fine-tuning?
+\item[RQ3] Where do errors concentrate: in English words, in local-language words, or at the points where speakers switch?
+\end{description}
+We planned to test English--Ewe as well, but only English--Ga and English--Twi clinical recordings could be collected in time. The system is a research prototype: every transcript must be reviewed by a clinician (Section~\ref{sec:ethics}).
+
+% =====================================================================
+\section{Literature Review}
+
+\paragraph{Code-switched speech recognition.} Code-switching, alternating between languages within one conversation or utterance, is the normal way many multilingual communities speak, yet most speech recognisers assume one language per utterance. Surveys of the field \citep{sitaram2019survey,winata2023decades} identify recurring obstacles: little transcribed mixed-language speech, errors concentrated where speakers switch, and languages whose spelling is not standardised. Most of this work covers high-resource pairs such as Mandarin--English and Hindi--English. African code-switching has received far less attention. The clearest exception is a corpus of South African soap-opera speech mixing English with isiZulu, isiXhosa, Setswana and Sesotho \citep{vanderwesthuizen2018corpus}. Work on that corpus showed that code-switched ASR for African languages is possible, but also that each new language pair needs its own transcribed mixed speech. This gap reflects a wider pattern: most of the world's languages have almost no labelled data for NLP \citep{joshi2020state}.
+
+\paragraph{Pretrained speech models and efficient adaptation.} Large pretrained models have changed what is possible for low-resource speech. Whisper \citep{radford2023whisper} is an encoder--decoder Transformer trained on 680,000 hours of weakly supervised multilingual audio. It transcribes English robustly, but it has no language token for Twi, Ewe or Ga, and our zero-shot baseline misrecognises nearly all of their words. Self-supervised models such as MMS \citep{pratap2024mms} cover over a thousand languages, but they too need labelled data to transcribe a new language well. Fine-tuning a whole model on a small dataset is expensive and can overfit. Low-rank adaptation (LoRA) \citep{hu2022lora} instead freezes the model and trains small low-rank matrices added to its weight matrices, often matching full fine-tuning at a fraction of the cost. Recent work applies parameter-efficient methods to Whisper for code-switched speech: \citet{yang2025adapting} compare soft-prompt tuning with LoRA for Mandarin--English. Whether LoRA matches full fine-tuning for a Ghanaian code-switched pair is the question behind our RQ2.
+
+\paragraph{Language models for recognition.} External language models have long helped speech recognisers choose between acoustically similar hypotheses. \citet{dezuazo2025whisperlm} integrate n-gram and large language models into Whisper's decoding and report the largest gains for low-resource languages and out-of-domain speech. For code-switching specifically, \citet{alharbi2024llm} re-rank Whisper's n-best lists with an n-gram model trained on code-switched Arabic--English text generated by a large language model, reducing WER by 5.5\% relative on average. Our system uses the same re-ranking approach, with an LM trained on real code-switched English--Twi transcripts plus monolingual Twi, Ewe, Ga and English text.
+
+\paragraph{Speech technology for Ghanaian languages.} A systematic review of NLP for Ghanaian languages \citep{issaka2024review} finds that resources are scarce and unevenly spread, with Akan (Twi) far ahead of most others. Speech data has grown quickly since. KasaSpeech \citep{dotse2026kasaspeech} provides about 95 hours of transcribed English--Twi code-switched speech, the first large Ghanaian code-switched corpus. WAXAL \citep{diack2026waxal} releases natural speech for many African languages, including Akan and Ewe. The Financial Inclusion Speech Dataset \citep{fisd2022} provides Ga read speech in the financial domain, and MGhana-ST \citep{acquaye2026mghana} adds English translations to Ghanaian speech for speech translation. For Ga, the DONDO project \citep{azunre2026dondo} releases w2v-BERT recognition models trained mainly on religious read speech. This shows both that Ga ASR is feasible and that the available Ga audio is narrow in domain. As far as we could find, no public corpus of English--Ga or English--Ewe code-switched speech exists.
+
+\paragraph{Clinical speech in African contexts.} AfriSpeech-200 \citep{olatunji2023afrispeech} provides about 200 hours of African-accented English from clinical and general domains and shows that recognisers trained on Western English degrade sharply on African accents and medical vocabulary. Closest to our setting, \citet{moore2026adolescent} benchmark ASR for adolescent health communication in Twi, Ewe and Dagbani. They conclude that in-domain data, more than model size or compute, limits performance. Neither study addresses speech that mixes English with a Ghanaian language within the sentence, which is how many patients describe their symptoms.
+
+\paragraph{Language identification and translation of mixed text.} To report errors by language and at switch points, each word needs a language label. Character n-gram models identify language well from short text \citep{cavnar1994ngram}, and distinctive letters help in our setting (ɛ and ɔ in Twi and Ga; ɖ, ƒ and ʋ in Ewe). Viterbi decoding with a switch penalty, as in HMM tagging, resolves short words shared between languages. For translation, NLLB-200 \citep{nllb2022} covers Twi and Ewe but not Ga, and OPUS-MT \citep{tiedemann2020opusmt} provides a Ga--English model. Neither was trained on code-switched input. We score translation with chrF \citep{popovic2015chrf}, a character-level metric suited to short sentences and morphologically rich languages.
+
+\paragraph{Gap addressed by this work.} Prior work offers code-switched ASR for high-resource and South African pairs, efficient Whisper adaptation, LM integration for low-resource ASR, and growing Ghanaian speech data. It leaves open whether code-switching learned from the one Ghanaian pair with data (English--Twi) carries over to pairs with none (English--Ga, English--Ewe), and how such a system behaves on clinical speech. We test this with new English--Ga and English--Twi clinical recordings of largely the same sentences.
+
+% =====================================================================
+\section{Solution and Evaluation}
+
+\subsection{System overview}
+
+Our system turns a patient's mixed-language speech into three outputs a clinician can check: a verbatim transcript, the language of each word, and an English draft (Figure~\ref{fig:pipeline}). Whisper-small, fine-tuned on code-switched and single-language Ghanaian speech, produces its five best transcripts. A word trigram language model re-ranks them. A character n-gram tagger labels each word's language, and machine translation produces the English draft. The verbatim transcript remains the record; the tags and the draft are derived from it and refresh when a clinician corrects it.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=inkc, rounded corners=2pt, align=center, font=\small, minimum height=9mm, inner sep=4pt, text width=27mm},
+  rec/.style={box, draw=nearc, line width=0.9pt, fill=nearc!8},
+  arr/.style={-{Stealth[length=2mm]}, draw=inkc, line width=0.6pt},
+  node distance=6mm and 6mm]
+\node[box] (speech) {Patient speech\\\scriptsize English + Twi or Ga};
+\node[box, right=of speech] (whisper) {Whisper-small\\\scriptsize LoRA, beam 5, 5-best};
+\node[box, right=of whisper] (lm) {Word trigram LM\\\scriptsize re-ranks the 5-best};
+\node[rec, right=of lm] (tr) {Verbatim transcript\\\scriptsize the record, editable};
+\node[box, below=of tr] (tag) {Language tagger\\\scriptsize char n-grams + Viterbi};
+\node[box, left=of tag] (mt) {Translation\\\scriptsize Twi whole, Ga span-wise};
+\node[box, left=of mt] (draft) {English draft\\\scriptsize for clinician review};
+\node[box, left=of draft] (tags) {Word languages\\\scriptsize tags + switch marks};
+\draw[arr] (speech) -- (whisper);
+\draw[arr] (whisper) -- (lm);
+\draw[arr] (lm) -- (tr);
+\draw[arr] (tr) -- (tag);
+\draw[arr] (tag) -- (mt);
+\draw[arr] (mt) -- (draft);
+\draw[arr] (tag.south) -- ++(0,-4mm) -| (tags.south);
+\end{tikzpicture}
+\caption{System pipeline. One recogniser produces the verbatim transcript; the language tags and the English draft are derived from it, and the tagger decides which words are translated.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Data}
+
+We train on 20,000 English--Twi code-switched clips from KasaSpeech \citep{dotse2026kasaspeech}, 6,000 Ewe clips from WAXAL \citep{diack2026waxal}, and 6,000 Ga clips from the Financial Inclusion Speech Dataset (FISD) \citep{fisd2022}. After removing clips longer than Whisper's 30-second window and clips that could not be decoded, 31,746 remain. \textbf{The training set contains no English--Ga mixed speech.} The model hears code-switching only between English and Twi, and Ga only on its own, so English--Ga tests transfer to a language pair never heard mixed (RQ1). We evaluate on the six test sets in Table~\ref{tab:testsets}. The English--Twi set was recorded by a group member and the English--Ga set by a volunteer speaker, a relative of a group member. The English--Ga speaker gave verbal consent, confirmed by message. Both read largely the same role-played sentences with no real patient information, which lets us compare the two pairs on almost the same clinical content. The recordings are used only for testing and are never stored in the repository.
+
+\begin{table}[t]
+\caption{Test sets. The clinical sets are our own recordings.}
+\label{tab:testsets}
+\small
+\begin{tabular}{@{}L{20mm}L{30mm}rL{17mm}@{}}
+\toprule
+Test set & Content & Clips & Role \\
+\midrule
+KasaSpeech test & English--Twi, everyday topics & 500 & Trained pair, in domain \\
+WAXAL Ewe test & Ewe only & 300 & Single language \\
+FISD Ga test & Ga only, financial prompts & 300 & Single language$^{*}$ \\
+Clinical en--tw & Role-played clinic sentences, one speaker & 23 & Trained pair, new domain \\
+Clinical en--ga & Largely the same sentences, one speaker & 25 & Unseen pair (RQ1) \\
+\bottomrule
+\end{tabular}\\[2pt]
+{\footnotesize $^{*}$Optimistic: FISD train and test share their ${\sim}$130 prompt sentences.}
+\end{table}
+
+\subsection{Models and training}
+
+All models start from Whisper-small \citep{radford2023whisper} (244M parameters). Whisper has no language token for Twi, Ewe or Ga, so every clip uses the English token, and fine-tuning teaches the model the local-language words. We compare two training methods with identical data, steps and batch size. \textbf{LoRA} \citep{hu2022lora} freezes Whisper and adds rank-32 adapters ($\alpha = 64$) to the query and value projections of every attention layer, training 3.5M parameters (1.44\% of the model) at learning rate $10^{-3}$ with 50 warm-up steps. \textbf{Full fine-tuning} updates every weight at learning rate $10^{-5}$ with 500 warm-up steps. Both train for one epoch (993 steps, batch 32) in bf16 on one NVIDIA L4 GPU (24\,GB), taking about 40 minutes each. A third model, \textbf{LoRA + Ga Bible}, adds 10,000 Ga Bible-reading clips with 94\% distinct sentences. To keep training time equal, this mix uses 16k KasaSpeech, 4k Ewe and 4k FISD Ga clips. It tests whether varied Ga speech helps where FISD's repeated prompts do not, and it still contains no English--Ga mixed audio.
+
+\subsection{Decoding, rescoring, tagging and translation}
+
+\paragraph{Decoding.} Beam search with 5 beams keeps the 5 best hypotheses and blocks repeated 4-grams, because Whisper tends to loop on audio it cannot recognise.
+
+\paragraph{N-gram rescoring.} Like \citet{alharbi2024llm}, and motivated by \citet{dezuazo2025whisperlm}, a word trigram model with interpolated add-$k$ smoothing re-ranks the 5-best list by $\text{Whisper score} + \alpha \cdot \text{LM log-probability} + \beta \cdot \text{word count}$. It is trained on mixed English--Twi transcripts plus Twi, Ewe, Ga and English text (WikiText-2 \citep{merity2016wikitext}). $\alpha$ and $\beta$ are tuned on 200 KasaSpeech development clips. The chosen $\alpha$ is small (0.005--0.02) because Whisper's score is a per-token average while the LM's is a sentence total. Our first rescoring run showed no gain. On inspection, every 5-best list held the same transcript five times: Whisper's \texttt{generate} in Transformers~5 returned the top beam $N$ times, leaving nothing to re-rank. We replaced it with plain beam search and confirmed that the top hypothesis is unchanged.
+
+\paragraph{Language tagger.} Character 1--3-gram models for each language score each word. Viterbi decoding with a penalty for each language change makes short ambiguous words (e.g.\ \emph{me}, both Twi and English) take the language of their neighbours \citep{cavnar1994ngram}.
+
+\paragraph{Translation.} NLLB-200 \citep{nllb2022} translates Twi, and OPUS-MT \citep{tiedemann2020opusmt} translates Ga, which NLLB lacks.
+
+\subsection{Evaluation method}
+
+References and outputs pass through one shared normalisation: lower case, punctuation and tone marks removed, Ghanaian letters (ɛ ɔ ɖ ƒ ŋ ʋ ɣ) kept. We report word error rate (WER) and character error rate (CER). Using the tagger's labels on the reference, we also report WER per language and WER near versus away from switch points (the words immediately before and after a language change). Every WER has a 95\% bootstrap confidence interval over clips \citep{bisani2004bootstrap}. We compare systems on the same clips with a paired bootstrap test \citep{koehn2004significance} with 1,000 resamples; the $p$-value is the share of resamples in which the other system does as well or better. Translation is scored with chrF \citep{popovic2015chrf} against English meanings written by each speaker.
+
+\subsection{Results}
+
+\begin{table*}[t]
+\caption{WER (\%), lower is better, with 95\% bootstrap confidence intervals where computed. FISD Ga is optimistic because its train and test sets share prompts. WER above 100\% means the model inserted more words than the reference has.}
+\label{tab:main}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+System & KasaSpeech en--tw & Clinical en--tw & Clinical en--ga & Ewe & Ga only \\
+\midrule
+Whisper-small, zero-shot & 62.7 [60.4, 65.0] & 76.4 [62.7, 90.1] & 70.4 [60.5, 81.2] & 115.5 & 127.7 \\
+LoRA & \textbf{13.3} [11.7, 15.0] & \textbf{35.4} [27.7, 43.2] & 58.6 [49.1, 69.5] & 44.6 & 9.6 \\
+Full fine-tuning & 15.4 [13.1, 18.3] & -- & 58.0 [48.2, 69.2] & 45.9 & 10.0 \\
+LoRA + Ga Bible & 16.7 [14.5, 19.2] & 46.6 [36.3, 59.5] & \textbf{54.9} [44.5, 66.7] & 46.4 & 12.4 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{RQ1: transfer to English--Ga.} Partly. LoRA cut WER on the trained pair's clinical recordings by 41.0 points (76.4 $\to$ 35.4; $p < 0.001$), but on the unseen English--Ga pair by only 11.7 points (70.4 $\to$ 58.6; $p = 0.005$) (Table~\ref{tab:main}). On largely the same clinical sentences, the unseen pair therefore stays about 23 points behind. Each set was recorded by a different single speaker, so part of this gap may be speaker rather than language. Almost all of the English--Ga gain comes from Ga words (120.3 $\to$ 89.8 WER), while English words stay near 40\%. The FISD Ga-only score (9.6\%) is misleading: the model has largely memorised FISD's repeated prompts and still misrecognises 90\% of Ga words in new sentences. Varied Ga data helps in the expected direction: LoRA + Ga Bible reaches 54.9 on English--Ga (Ga words 83.1), but the gain over LoRA is not significant on 25 clips ($p = 0.24$). It also costs Twi accuracy (KasaSpeech 16.7 vs 13.3; clinical Twi 46.6 vs 35.4, $p = 0.004$). We therefore use a different model for each pair in the demo.
+
+\paragraph{RQ2: LoRA versus full fine-tuning.} LoRA is at least as good. On KasaSpeech it is significantly better (13.3 vs 15.4; $p = 0.001$) while training 1.44\% of the weights, and the two tie on English--Ga (58.6 vs 58.0; $p = 0.55$). One likely reason is that full fine-tuning spent 500 of its 993 steps warming up to a small learning rate, so with one epoch it is probably under-trained. Under our compute budget, LoRA is the better choice.
+
+\paragraph{RQ3: where errors concentrate.} Before fine-tuning, errors concentrate on local-language words (Twi 97\%, Ga 120\%) and at switch points (Table~\ref{tab:breakdown}, Figure~\ref{fig:switch}). Fine-tuning nearly closes the switch-point gap on in-domain English--Twi (14.8 vs 11.6). \textbf{On new clinical speech, however, the gap remains for both pairs:} 26 points for Twi (45.8 vs 20.0) and 33 for Ga (76.7 vs 43.8). Switching is learned for the training domain, not in general.
+
+\begin{table}[t]
+\caption{WER (\%) by word language and by distance from a switch point.}
+\label{tab:breakdown}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & English / local words & Near / away from switch \\
+\midrule
+KasaSpeech, zero-shot & 40.4 / 97.0 & 75.1 / 49.8 \\
+KasaSpeech, LoRA & 8.6 / 20.4 & 14.8 / 11.6 \\
+Clinical en--tw, zero-shot & -- / 101.2 & 89.6 / 56.9 \\
+Clinical en--tw, LoRA & 27.2 / 43.8 & 45.8 / 20.0 \\
+Clinical en--ga, zero-shot & 41.7 / 120.3 & 82.2 / 60.7 \\
+Clinical en--ga, LoRA & 40.8 / 89.8 & 76.7 / 43.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% Dumbbell chart: WER near vs away from a switch point. x: 0-100 % mapped to 0-5.6 cm.
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.056cm, y=-0.5cm, font=\scriptsize]
+  % grid and axis
+  \foreach \v in {0,25,50,75,100} {
+    \draw[gridc, line width=0.4pt] (\v,0.3) -- (\v,8.6);
+    \node[inkc, below] at (\v,8.6) {\v};
+  }
+  \node[inkc] at (50,9.6) {WER (\%), lower is better};
+  % group labels
+  \node[anchor=west, font=\scriptsize\bfseries, fill=white, inner sep=1pt] at (-40,0.6) {KasaSpeech en--tw (in domain)};
+  \node[anchor=west, font=\scriptsize\bfseries, fill=white, inner sep=1pt] at (-40,3.4) {Clinical en--tw (trained pair)};
+  \node[anchor=west, font=\scriptsize\bfseries, fill=white, inner sep=1pt] at (-40,6.2) {Clinical en--ga (unseen pair)};
+  % rows: y, label, away, near
+  \foreach \y/\lab/\away/\near in {
+      1.4/Zero-shot/49.8/75.1, 2.3/LoRA/11.6/14.8,
+      4.2/Zero-shot/56.9/89.6, 5.1/LoRA/20.0/45.8,
+      7.0/Zero-shot/60.7/82.2, 7.9/LoRA/43.8/76.7} {
+    \node[anchor=west, inkc, fill=white, inner sep=1pt] at (-40,\y) {\lab};
+    \draw[inkc!60, line width=1pt] (\away,\y) -- (\near,\y);
+    \fill[white] (\away,\y) circle (2.6pt);
+    \draw[awayc, line width=1.4pt, fill=white] (\away,\y) circle (1.9pt);
+    \fill[white] (\near,\y) circle (2.6pt);
+    \fill[nearc] (\near,\y) circle (2.1pt);
+  }
+  % selective value labels: the LoRA rows, which carry the finding
+  \node[inkc, above] at (14.8,2.3) {14.8};
+  \node[inkc, above] at (45.8,5.1) {45.8};
+  \node[inkc, above] at (20.0,5.1) {20.0};
+  \node[inkc, above] at (76.7,7.9) {76.7};
+  \node[inkc, above] at (43.8,7.9) {43.8};
+  % legend
+  \fill[nearc] (20,-0.6) circle (2.1pt); \node[anchor=west] at (23,-0.6) {near a switch};
+  \draw[awayc, line width=1.4pt, fill=white] (62,-0.6) circle (1.9pt); \node[anchor=west] at (65,-0.6) {away from a switch};
+\end{tikzpicture}
+\caption{WER near versus away from language switches. Fine-tuning closes the gap for in-domain Twi but not on new clinical speech in either pair. Values in Table~\ref{tab:breakdown}.}
+\label{fig:switch}
+\end{figure}
+
+\paragraph{N-gram rescoring.} Rescoring helps where the acoustic model is weak or in domain. It improves every zero-shot test set (e.g.\ Ewe 115.5 $\to$ 109.9, English--Ga 70.4 $\to$ 67.9) and LoRA on KasaSpeech (13.3 $\to$ 12.3). It makes no difference to LoRA on either clinical set and hurts full fine-tuning on English--Ga (58.0 $\to$ 61.1). It gives the best English--Ga result overall (LoRA + Ga Bible: 54.9 $\to$ 51.2). This matches \citet{dezuazo2025whisperlm}, who found that language models help Whisper most where it is weakest. Because the LM weights were tuned on English--Twi, they may not suit Ga; tuning them per pair is future work.
+
+\paragraph{Error analysis.} On clinical English--Twi, CER is 14.4\% against a WER of 35.4\%, so most remaining word errors are spelling and word boundaries rather than mishearing. The model adds KasaSpeech's Twi \emph{-i} suffix to English verbs (\emph{check-i}, \emph{rest-i}), splits words differently (\emph{dabiara} / \emph{da biara}) and writes spelling variants (\emph{kɔkɔ} / \emph{koko}). The real recognition errors cluster on short English and medical words inside Twi speech: \emph{fever} $\to$ ``fie va'', \emph{malaria} $\to$ ``Malawia'', \emph{swallow} $\to$ ``suɔ lower''. For a clinical tool these are the most important errors, and they occur exactly at the switch points that RQ3 identifies. We checked 45 clinical words (symptoms, medicines, tests) for exact recognition. On KasaSpeech, fine-tuning raises this from 59.5\% to 97.6\%. On clinical English--Ga it barely moves (57.1\% zero-shot, 61.9\% LoRA, 52.4\% LoRA + Ga Bible; only 21 occurrences). What changes is the kind of error: zero-shot Whisper substitutes unrelated English (\emph{paracetamol} $\to$ ``more''), whereas the fine-tuned models spell what they hear in local-language orthography (\emph{fever} $\to$ ``fiva'', \emph{paracetamol} $\to$ ``paracetamɔ''). A clinician can often still read these, but our exact-match complaint extractor cannot. Numbers on KasaSpeech are exactly right 81.0\% of the time after fine-tuning (69.0\% zero-shot). Of the 16 misses, 13 are format differences (``30'' / ``thirty''), but one changes a time (``9 pm'' $\to$ ``5 pm''). Zero-shot Whisper also writes none of the Ghanaian letters (ɛ, ɔ, ŋ) in 257 of 500 KasaSpeech clips and in all 300 Ewe clips, and fine-tuning almost removes this failure. Finally, the English--Ga references contain misspellings and transcribed hesitations (``err''). Removing hesitations from both sides barely changes WER (LoRA 58.6 $\to$ 60.4), because the model writes a word where the hesitation was.
+
+\paragraph{Downstream components.} The language tagger labels 90.3\% of words correctly on mixed English--Twi (switch-point F1 0.70) and 91.4\% on mixed English--Ga (F1 0.72; gold tags checked by a Ga speaker). Translation behaves differently for each pair. For Ga, translating the whole mixed sentence with OPUS-MT scores \emph{below copying the input untranslated} (chrF 21.0 vs 45.7, on reference transcripts) because the model garbles the English half. Translating only the Ga spans found by the tagger raises this to 50.1. For Twi the reverse holds: NLLB copes with mixed input (whole sentence 63.4 vs span-wise 50.1), so the demo translates Twi whole and Ga span by span. A lexicon-based extractor of key complaints (symptoms, red flags, medications), tested on 17 gold complaints for each pair, reaches precision 0.89--1.00. Its recall from model output is only 0.35--0.53, because many complaints are said only in the local language and recall follows recognition quality.
+
+\paragraph{Demo.} A web app (React front end, FastAPI server) and a Gradio demo record or upload speech and show the editable transcript, word-level language tags with switch markers, key complaints and the English draft, with a banner stating that it is not a clinical tool. The web app logs clinician corrections in order to measure live WER. This feature is built but untested with clinicians.
+
+\paragraph{Threats to validity.} Each clinical set comes from one speaker (23 and 25 clips), so we report intervals and paired tests and claim directions of effect, not population figures. The FISD Ga-only score is inflated by shared prompts. All models were trained for one epoch with one seed and no hyperparameter search.
+
+% =====================================================================
+\section{Ethical Analysis}
+\label{sec:ethics}
+
+Our system turns a patient's speech into text that could enter a clinical record, so its errors carry real risk. We follow \citeauthor{hovy2016social}'s \citeyearpar{hovy2016social} framing of the social impact of NLP (exclusion, overgeneralisation and dual use) and, for each risk, state what our results show, what we did about it, and what remains unsolved. We use our own measurements as evidence, because several risks are visible in our numbers rather than only hypothetical.
+
+\paragraph{Unequal performance falls on the patients the system is meant to serve.} Speech recognisers often perform worse for some speaker groups \citep{koenecke2020racial}, and low-resource languages are the ones left behind \citep{joshi2020state}. Our results reproduce this inside a single sentence. After fine-tuning, the model gets 27\% of English words wrong on clinical English--Twi but 90\% of Ga words on English--Ga. The harm reaches further down the pipeline. Our complaint extractor misses mainly the complaints patients said \emph{only} in Ga or Twi (``dizzy'', ``vomited'', ``cannot sleep''), and its recall falls from 0.82 on correct transcripts to 0.47 on model output. A patient who describes a symptom in their own language is therefore the one most likely to have it dropped from the note. This is why we report WER per language and per test set and never a single average: an overall figure would hide exactly this gap. Unsolved: the only fix is Ga speech collected with Ga speakers. The Ga audio we found is either repeated financial prompts or religious readings, neither of which sounds like a clinic.
+
+\paragraph{Clinical harm and over-trust.} A wrong drug name, dose or duration in a note can harm a patient. Our error analysis shows that the remaining recognition errors cluster on short medical words inside local-language speech (``fever'' $\to$ ``fie va'', ``malaria'' $\to$ ``Malawia''), precisely where errors matter most. On English--Ga, only 52--62\% of medical words come out exactly right, and one number error changed a time (``9 pm'' $\to$ ``5 pm''). Fluent output also invites automation bias, the tendency to accept automated output without checking it, which is well documented in clinical decision support \citep{goddard2012automation}. Translation adds a quieter risk: on mixed English--Ga input, whole-sentence translation scored \emph{worse than no translation} (chrF 21.0 vs 45.7), yet it still reads as fluent English. Our design responses are that the verbatim transcript, not the English draft, is the record; that it is editable, and edits re-run tagging and translation; that Ga is translated only in the spans the tagger marks; and that every screen states that this is a research demo, not a clinical tool. Unsolved: we did not test with clinicians, and nothing forces a review before a note is saved. A banner cannot overcome automation bias on its own.
+
+\paragraph{Consent, privacy and secondary use.} Speech is personal data under Ghana's Data Protection Act \citep{ghana2012dpa}, and health speech is especially sensitive. Our new audio comes from two speakers: a group member (English--Twi) and a volunteer who is a relative of a group member (English--Ga) and gave verbal consent, confirmed by message. Both read role-played sentences containing no real patient information. Verbal consent from a relative is weaker than a signed form: it leaves a thinner record, and a family member may find it harder to decline. A study with real participants would need written consent obtained by someone outside the family. The audio is kept in a private folder, never committed to the repository, and will be deleted after grading. The demo stores audio only when the user confirms the patient's consent. However, the demo's settings say consented audio is ``used for retraining''. That is a secondary use a distressed patient may not understand when agreeing at the point of care, and the correction log keeps transcripts, which can themselves identify a patient. Unsolved: real deployment would need ethics review, consent explained in the patient's own language, a separate opt-in for retraining, and limits on how long audio and transcripts are kept. An optional complaint-extraction engine sends transcript text to an external LLM provider. It is off by default for this reason, and it should stay off for real patient data unless a data-processing agreement is in place.
+
+\paragraph{Whose spelling counts.} Twi and Ga spelling is not fully standardised, and scoring against one reference treats one way of writing as correct \citep{blodgett2020language}. Our error analysis shows this is a measurable effect rather than an abstract one. On clinical Twi, CER is 14.4\% but WER is 35.4\%, and much of the difference is spelling and word-splitting choices (\emph{dabiara} / \emph{da biara}, \emph{kɔkɔ} / \emph{koko}). The model also learned KasaSpeech's habit of adding a Twi \emph{-i} to English verbs (\emph{check-i}). Our WER therefore partly measures agreement with one dataset's conventions. We apply one normalisation to all text and report a loose WER that folds ɛ/e and ɔ/o. \citet{bird2020decolonising} argues that speech technology should follow how communities write and speak rather than impose a standard. Our references follow the dataset creators, and each clinical set comes from a single speaker of one variety, so we cannot claim the system serves other varieties.
+
+\paragraph{Data provenance, credit and representation.} We build on KasaSpeech (KNUST Responsible AI Lab), WAXAL (Google and African partners), the Financial Inclusion Speech Dataset (Ashesi University and Nokwary Technologies) and Ghana NLP's text resources. We follow each licence, credit each creator, and document our data and model with a data statement and a model card \citep{bender2018data,mitchell2019model}. Because the Ga audio and text are CC BY-NC 4.0, our models are for research and teaching only. Our extra Ga data also has a less visible effect: Bible readings shape the vocabulary and register the model favours, which is one reason it does better on religious-style Ga than on clinic speech. Unsolved: the speakers in these datasets have no say in how models trained on their voices are used. Participatory approaches, in which language communities shape the data and the evaluation \citep{nekoto2020participatory}, are the better model for future work.
+
+\paragraph{Dual use.} A recogniser for Ghanaian languages could also transcribe conversations without consent, for surveillance or for monitoring workers or patients \citep{hovy2016social}. Our model card lists monitoring as an out-of-scope use, and the weights are released for research only. Once weights are public, however, a licence cannot prevent misuse.
+
+\paragraph{Reflection.} The same work that makes the system useful (recognising Ga and Twi inside English speech) is what exposes its users to these risks. The groups that benefit most from better local-language recognition are also the ones the current system serves worst. We conclude that the system is suitable as a research prototype and a transcription aid under clinician review, and not as an autonomous documentation tool.
+
+% =====================================================================
+\section{Team Contributions}
+
+All four members agreed the project scope, research questions and test design together. Individual contributions are listed in Table~\ref{tab:contrib}.
+
+\begin{table}[h]
+\caption{Individual contributions.}
+\label{tab:contrib}
+\small
+\begin{tabular}{@{}L{18mm}L{61mm}@{}}
+\toprule
+Member & Contributions \\
+\midrule
+Henry Kofi Brandoh \newline \scriptsize Data and features lead & Repository and project setup; text export from the training datasets; the character n-gram language tagger; arranged the English--Ga clinical recordings with a volunteer speaker and checked its gold language tags as a Ga speaker; README and diagrams. \\
+\addlinespace
+Henry Olletey \newline \scriptsize Modelling lead & Owned the modelling work for RQ2: the LoRA versus full fine-tuning comparison and n-gram rescoring, with the GPU runs executed by Eugene on shared compute; interpreted the model results; searched for further Ga speech data and found none suitable for training; wrote and assembled the final report, checking each headline figure against the work log and correcting five imprecise claims. \\
+\addlinespace
+Liza Aikins \newline \scriptsize Baseline and evaluation lead & Recorded the English--Twi clinical test set, enabling the direct comparison of the trained and unseen pairs; error-analysis and results-table tools; the evaluation and error-analysis text, including medical-word and number accuracy and Whisper's failure modes (merged as PR \#1). \\
+\addlinespace
+Eugene Sewor \newline \scriptsize Interface and deployment lead & Ran all GPU training and evaluation on shared Colab compute and kept the experiment and work logs; fixed the n-best decoding bug and evaluated rescoring; translation and chrF scoring; key-complaint extraction and its evaluation; the demo and web app; data statement, model card and ethics draft. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{AI assistance.} We used Claude (Anthropic), an AI assistant, to help draft, edit and format this report in \LaTeX. All experiments, results and data are our own, and we checked every figure and claim against our experiment and work logs.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

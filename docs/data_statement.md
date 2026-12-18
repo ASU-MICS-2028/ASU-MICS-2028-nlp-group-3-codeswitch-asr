@@ -47,7 +47,7 @@ The word trigram LM has a vocabulary of 61,964 words.
 
 KasaSpeech, WAXAL and FISD report speaker age and gender in their own documentation: **TBD**
 (summarise from metadata). FISD has about 200 speakers.
-Our recordings: one speaker, a member of the group, recorded with signed consent. Age range and
+Our recordings: one volunteer speaker, a relative of a group member (not a group member), who gave verbal consent, confirmed by message. Age range and
 gender are reported only with consent (**TBD**).
 
 ## E. Speech situation and text characteristics
@@ -58,7 +58,7 @@ is read speech from the finance domain, not health. Our recordings are role-play
 
 ## F. Known limits
 
-- Our English–Ga test set is small (25 clips, one speaker) and comes from a student, not a clinic.
+- Our English–Ga test set is small (25 clips, one speaker) and comes from one volunteer reading role-played sentences, not a clinic.
 - FISD Ga is finance-domain read speech with few distinct sentences, and its test split overlaps its train split.
 - Spelling of Twi, Ewe and Ga varies (ɛ/e, ɔ/o); we report strict and loose WER.
 - The CC BY-NC 4.0 licences on the Ga audio and Ga text mean our fine-tuned model and tagger can be
