@@ -67,12 +67,18 @@ Test sets: KasaSpeech test 500 clips; our English–Ga recordings 25 clips (1 sp
 
 | System | KasaSpeech en–tw | Ours en–ga | Ga only | Ewe only |
 |---|---|---|---|---|
-| Whisper-small zero-shot | 62.8 | 70.4 | 127.2 | 116.2* |
-| + LoRA | **13.2** | **58.6** | 9.6 | TBD |
-| + full fine-tuning | 15.4 | TBD | TBD | TBD |
+| Whisper-small zero-shot | 62.8 [60.5, 65.1] | 70.4 [60.5, 81.2] | 127.7 | 115.5 |
+| + LoRA | **13.2** [11.6, 15.0] | **58.6** [49.1, 69.5] | 9.6 | **44.6** |
+| + full fine-tuning | 15.4 [13.1, 18.3] | 58.0 [48.2, 69.2] | 10.0 | 45.9 |
+| + full + n-gram LM (real 5-best) | 13.4 | 61.1 | 8.7 | 46.0 |
 | + LoRA + 10k Ga Bible | TBD | TBD | TBD | TBD |
 
-\* 184 of 300 clips (out-of-memory crash); re-run pending.
+[95% bootstrap CI]. Ga-only is optimistic (train/test share sentences). Base and LoRA "+ LM" rows wait for re-generated 5-best lists.
+
+Paired bootstrap (1000 resamples, same clips; `scripts/compare.py`):
+- RQ1, ours en–ga: zero-shot → LoRA −11.7 points, P(LoRA better) = 0.995; zero-shot → full −12.3, P = 0.973.
+- RQ2, KasaSpeech: P(full better than LoRA) = 0.001, i.e. LoRA is significantly better; ours en–ga: −0.6 points, P = 0.548 (tie).
+- LM rescoring (now that the 5-best lists are real): helps in-domain (full, KasaSpeech 15.4 → 13.4; Ga 10.0 → 8.7) but hurts the unseen pair (ours en–ga 58.0 → 61.1), with α/β tuned on KasaSpeech dev.
 
 Breakdown (WER on English words / local-language words; near a switch / away from a switch):
 
@@ -81,6 +87,7 @@ Breakdown (WER on English words / local-language words; near a switch / away fro
 | | en / tw | near / away | en / gaa | near / away |
 | Zero-shot | 40.4 / 97.0 | 75.1 / 49.8 | 41.7 / 120.3 | 82.2 / 60.7 |
 | LoRA | 8.6 / 20.4 | 14.8 / 11.6 | 40.8 / 89.8 | 76.7 / 43.8 |
+| Full | 10.0 / 23.5 | 17.3 / 13.4 | 39.8 / 89.8 | 76.7 / 42.7 |
 
 95% bootstrap CIs, KasaSpeech (500 clips): zero-shot 62.8 [60.5, 65.1], LoRA 13.2 [11.6, 15.0], full 15.4 [13.1, 18.3].
 **RQ2: LoRA (1.44% of weights) is at least as good as full fine-tuning** (CIs overlap; paired test TBD). Likely factor: full fine-tuning
