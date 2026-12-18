@@ -15,7 +15,7 @@ import torchaudio
 from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
 from csasr.lid.char_ngram import CharNgramTagger, languages_for
-from csasr.mt import Translator
+from csasr.mt import Translator, translate_mixed
 from csasr.text import words
 
 MODEL = os.environ.get("MODEL", "runs/lora/final" if os.path.isdir("runs/lora/final") else "openai/whisper-small")
@@ -35,6 +35,8 @@ def translate(text, pair):
     try:
         if lang not in _translators:  # loaded on first use: each model is a few hundred MB
             _translators[lang] = Translator(lang, device)
+        if tagger:  # keep English words, translate only the Twi/Ga stretches
+            return translate_mixed(_translators[lang], text, tagger, pair)
         return _translators[lang]([text])[0]
     except Exception as e:  # a missing translation model must not cost the clinician the transcript
         return f"(English draft unavailable: {type(e).__name__})"

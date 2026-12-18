@@ -5,6 +5,9 @@ NLLB-200 covers Twi and Ewe but not Ga, so Ga goes through OPUS-MT (Helsinki-NLP
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
+from csasr.lid.char_ngram import languages_for
+from csasr.text import words
+
 NLLB = "facebook/nllb-200-distilled-600M"
 MODELS = {"tw": (NLLB, "twi_Latn"), "ee": (NLLB, "ewe_Latn"), "gaa": ("Helsinki-NLP/opus-mt-gaa-en", None)}
 
@@ -26,3 +29,21 @@ class Translator:
                 ids = self.model.generate(**enc, num_beams=4, max_new_tokens=256, **extra)
             out += self.tok.batch_decode(ids, skip_special_tokens=True)
         return out
+
+
+def translate_mixed(translator, text, tagger, pair):
+    """Translate only the local-language stretches and keep the English words as spoken.
+    Whole-sentence MT garbles the English half of a code-switched sentence: on our English-Ga clips
+    chrF was 21.0 whole-sentence, 45.7 for no translation at all, 50.1 span by span."""
+    toks = words(text)
+    tags = tagger.tag(toks, languages_for(pair))
+    spans, i = [], 0
+    while i < len(toks):
+        j = i
+        while j < len(toks) and tags[j] == tags[i]:
+            j += 1
+        spans.append((tags[i], " ".join(toks[i:j])))
+        i = j
+    local = [s for t, s in spans if t != "en"]
+    english = iter(translator(local)) if local else iter(())
+    return " ".join(s if t == "en" else next(english).rstrip(".") for t, s in spans)

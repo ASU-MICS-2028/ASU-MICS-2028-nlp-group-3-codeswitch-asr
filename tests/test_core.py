@@ -86,3 +86,16 @@ def test_folder_csv_reads_financial_inclusion_layout(tmp_path):
                                        "a/b/audios/missing.ogg\tfoo\tbar\n", encoding="utf-8")
     ds = folder_csv(str(tmp_path), "gaa", "fisd-ga")
     assert ds["text"] == ["miyɛ"]
+
+
+def test_translate_mixed_keeps_english_spans():
+    import pytest
+    pytest.importorskip("transformers")
+    from csasr.mt import translate_mixed
+
+    class Tagger:
+        def tag(self, toks, langs):
+            return ["gaa" if t in ("miyɛ", "kɛjɛ") else "en" for t in toks]
+
+    out = translate_mixed(lambda spans: [f"<{s}>." for s in spans], "Miyɛ headache kɛjɛ yesterday", Tagger(), "en-ga")
+    assert out == "<miyɛ> headache <kɛjɛ> yesterday"

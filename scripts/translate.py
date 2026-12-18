@@ -1,4 +1,4 @@
-"""Translate mixed transcripts into English and score with chrF.
+"""Translate mixed transcripts into English and score with chrF (--lid: only the local-language spans).
 
     python scripts/translate.py --pred results/lora_ours_ga.jsonl --lang gaa \
         --refs data/recordings/en-ga/transcripts.csv --out results/translate_lora_ours_ga.jsonl --gpu
@@ -13,13 +13,19 @@ import json
 
 import sacrebleu
 
-from csasr.mt import Translator
+from csasr.lid.char_ngram import CharNgramTagger
+from csasr.mt import Translator, translate_mixed
 
 
 def main(a):
     with open(a.pred, encoding="utf-8") as f:
         rows = [json.loads(l) for l in f]
-    english = Translator(a.lang, "cuda" if a.gpu else "cpu")([r["hyp"] for r in rows])
+    translator = Translator(a.lang, "cuda" if a.gpu else "cpu")
+    if a.lid:  # translate only the local-language stretches, keep English words (see csasr/mt.py)
+        tagger = CharNgramTagger.load(a.lid)
+        english = [translate_mixed(translator, r["hyp"], tagger, r["lang"]) for r in rows]
+    else:
+        english = translator([r["hyp"] for r in rows])
     for r, e in zip(rows, english):
         r["english"] = e
     with open(a.out, "w", encoding="utf-8") as f:
@@ -39,5 +45,6 @@ if __name__ == "__main__":
     p.add_argument("--lang", choices=["tw", "ee", "gaa"], default="tw", help="the local language in the mix")
     p.add_argument("--refs")
     p.add_argument("--out", required=True)
+    p.add_argument("--lid", help="tagger (results/lid.json): translate local-language spans only")
     p.add_argument("--gpu", action="store_true")
     main(p.parse_args())
