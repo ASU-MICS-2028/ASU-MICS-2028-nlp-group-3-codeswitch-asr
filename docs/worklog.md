@@ -91,7 +91,8 @@ Other numbers:
   | Input | Whole sentence | Ga spans only (tagger) | No translation (copy) |
   |---|---|---|---|
   | Reference transcript (perfect ASR) | 21.0 | **50.1** | 45.7 |
-  | LoRA transcript | 17.3 | TBD | – |
+  | LoRA transcript | 17.3 | **38.4** | – |
+  | Zero-shot transcript | 14.1 | 37.2 | – |
 
 ## 5. Negative results and caveats (report these honestly)
 
