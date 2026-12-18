@@ -2,6 +2,8 @@
 
 NLLB-200 covers Twi and Ewe but not Ga, so Ga goes through OPUS-MT (Helsinki-NLP), trained on Ga-English text.
 """
+import os
+
 import torch
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
@@ -9,7 +11,9 @@ from csasr.lid.char_ngram import languages_for
 from csasr.text import words
 
 NLLB = "facebook/nllb-200-distilled-600M"
-MODELS = {"tw": (NLLB, "twi_Latn"), "ee": (NLLB, "ewe_Latn"), "gaa": ("Helsinki-NLP/opus-mt-gaa-en", None)}
+MODELS = {"tw": (NLLB, "twi_Latn"), "ee": (NLLB, "ewe_Latn"), "gaa": (os.environ.get("GA_MT", "Helsinki-NLP/opus-mt-gaa-en"), None)}
+# GA_MT: a local copy of the Ga model. Its Hub repo only has an old-format pytorch_model.bin, which
+# torch 2.6+ refuses to load; Hugging Face's converted model.safetensors is only fetched when online.
 
 
 class Translator:
