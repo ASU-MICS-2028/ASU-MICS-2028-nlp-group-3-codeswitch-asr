@@ -44,11 +44,11 @@ def translate(text, pair):
 
 def to_16k(audio):
     sr, arr = audio
+    if np.issubdtype(arr.dtype, np.integer):  # by type, not loudness: decoded float audio can peak above 1
+        arr = arr / np.iinfo(arr.dtype).max
     arr = arr.astype("float32")
     if arr.ndim == 2:
         arr = arr.mean(axis=1)
-    if np.abs(arr).max() > 1:
-        arr = arr / 32768.0
     if sr != 16_000:
         arr = torchaudio.functional.resample(torch.from_numpy(arr), sr, 16_000).numpy()
     return arr
