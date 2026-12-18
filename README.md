@@ -217,6 +217,7 @@ All data, Ga included, loads from Hugging Face; no `--ga_folder` is needed. Once
 | 8. Score | `python scripts/evaluate.py --pred results/lora_kasa.jsonl --lid results/lid.json --lm results/lm.json --out results/lora_kasa_scores.json` |
 | 9. Translate | `python scripts/translate.py --pred results/lora_ours_ga.jsonl --lang gaa --out results/tr_ga.jsonl --gpu` |
 | 10. Demo | `MODEL=runs/lora/final python app/app.py` (prints a public Gradio link) |
+| 11. Error analysis (no GPU) | `python scripts/error_analysis.py --pred results/lora_kasa.jsonl --lid results/lid.json --compare results/base_kasa.jsonl --out results/lora_kasa_errors.md` |
 
 > Use `--bf16` on A100/L4 GPUs; leave it off on a T4. Add `--no_repeat 4` to `transcribe.py` to curb Whisper's repetition loops (seen in Prosit 3).
 
@@ -230,15 +231,17 @@ ASU-MICS-2028-nlp-group-3-codeswitch-asr/
 │   ├── data/mix.py          artificial mixed clips (backup test set)
 │   ├── lid/char_ngram.py    word-level language tagger (character n-grams + Viterbi)
 │   ├── lm/ngram.py          word trigram LM + n-best rescoring
-│   └── eval/metrics.py      WER, CER, WER per language, WER at switch points
-├── scripts/                 finetune · transcribe · export_text · build_lid · build_lm · evaluate · translate
+│   ├── eval/metrics.py      WER, CER, WER per language, WER at switch points
+│   └── eval/errors.py       error analysis: confusions, spelling variants, medical words, bootstrap intervals
+├── scripts/                 finetune · transcribe · export_text · build_lid · build_lm · evaluate · error_analysis · translate
 ├── app/app.py               Gradio demo: microphone → transcript, language tags, translation
 ├── docs/
 │   ├── roles.md             tasks, owners, deadlines
 │   ├── recording/           recording guide, consent form, 40 role-played sentences
 │   ├── data_statement.md    where the data comes from (Bender & Friedman, 2018)
 │   ├── model_card.md        what the model is for and not for (Mitchell et al., 2019)
-│   └── experiments.md       log of every run
+│   ├── experiments.md       log of every run
+│   └── report/evaluation.md draft of the report's evaluation section
 └── tests/test_core.py       pytest, no GPU needed
 ```
 
