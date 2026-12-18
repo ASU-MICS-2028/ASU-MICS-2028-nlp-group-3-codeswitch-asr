@@ -35,10 +35,8 @@ class Translator:
         return out
 
 
-def translate_mixed(translator, text, tagger, pair):
-    """Translate only the local-language stretches and keep the English words as spoken.
-    Whole-sentence MT garbles the English half of a code-switched sentence: on our English-Ga clips
-    chrF was 21.0 whole-sentence, 45.7 for no translation at all, 50.1 span by span."""
+def language_spans(text, tagger, pair):
+    """[(lang, words)] runs of words in the same language, e.g. [("gaa", "miyɛ"), ("en", "headache")]."""
     toks = words(text)
     tags = tagger.tag(toks, languages_for(pair))
     spans, i = [], 0
@@ -48,6 +46,18 @@ def translate_mixed(translator, text, tagger, pair):
             j += 1
         spans.append((tags[i], " ".join(toks[i:j])))
         i = j
+    return spans
+
+
+def translate_spans(translator, spans):
+    """[(lang, words, english)]: local-language spans translated, English spans kept as spoken."""
     local = [s for t, s in spans if t != "en"]
     english = iter(translator(local)) if local else iter(())
-    return " ".join(s if t == "en" else next(english).rstrip(".") for t, s in spans)
+    return [(t, s, s if t == "en" else next(english).rstrip(".")) for t, s in spans]
+
+
+def translate_mixed(translator, text, tagger, pair):
+    """Translate only the local-language stretches and keep the English words as spoken.
+    Whole-sentence MT garbles the English half of a code-switched sentence: on our English-Ga clips
+    chrF was 21.0 whole-sentence, 45.7 for no translation at all, 50.1 span by span."""
+    return " ".join(e for _, _, e in translate_spans(translator, language_spans(text, tagger, pair)))
