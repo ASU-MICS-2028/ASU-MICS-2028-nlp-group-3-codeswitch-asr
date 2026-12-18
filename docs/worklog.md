@@ -21,6 +21,8 @@ Times are GMT. WER is a percentage. Every number here comes from files in the sh
 | 18 Dec 01:20 | Ga translation with OPUS-MT `Helsinki-NLP/opus-mt-gaa-en` | NLLB-200 has Twi and Ewe but no Ga | NLLB Team (2022); Tiedemann & Thottingal (2020) |
 | 18 Dec 02:05 | Bootstrap 95% CIs on every WER; paired bootstrap when comparing systems | The English–Ga test is 25 clips from one speaker | Bisani & Ney (2004); Koehn (2004) |
 | 18 Dec 02:10 | Gold language tags for mixed sentences (60 KasaSpeech, 25 English–Ga) | The tagger had only been scored on single-language text | — |
+| 18 Dec 03:00 | Decode the n-best with plain beam search (`GenerationMixin.generate`), not Whisper's `generate` | Whisper's `generate` in transformers 5 returned the top beam 5 times (1.0 distinct guesses per clip, identical scores), so LM rescoring had nothing to choose from. Top-1 is unchanged (checked on the same audio), so earlier WERs stand. LM weight grid widened to 0.002–1.0: Whisper's score is per-token (~−0.1…−0.9), the LM's per-sentence (~−50…−150) | Observed; de Zuazo et al. (2025) |
+| 18 Dec 03:10 | Translate only the local-language spans found by the tagger, keep English words | Whole-sentence OPUS-MT garbles the English half; on our 25 en–ga references chrF was 21.0 whole-sentence, 45.7 copying the input untranslated, **50.1 span by span** | Observed; Popović (2015) for chrF |
 | 18 Dec 02:30 | Extra run: LoRA + 10k Ga Bible clips (`ghanaopenai/ga-speech-text-parallel-90k`) | LoRA gets 9.6% on Ga-only (sentences repeated in training) but 90% on Ga words in our new sentences: the model memorised prompts. The Bible set is 94% distinct sentences with zero overlap with our test (exact, 4-gram, char similarity ≤0.61). Still no English–Ga mixed audio in training, so RQ1 stays clean | Agent data review (sec. 3) |
 
 ## 2. Literature: what informed which part
@@ -84,11 +86,17 @@ Other numbers:
 - LoRA training: 993 steps, ~2.4 s/step on the L4, ~40 min; train loss 0.607, dev loss 0.435.
 - Tagger, single-language held-out accuracy: en 96.2, tw 94.7, ee 94.3, gaa 91.2.
 - Tagger on **mixed** sentences: en–tw 90.3% word accuracy, switch F1 0.70 (60 KasaSpeech sentences); en–ga 93.8%, switch F1 0.81 (25 sentences). `switch_penalty` 4.0 helps en–tw (92.3%, F1 0.75) but not en–ga (held out), so we kept 2.0. Gold tags: `docs/gold/`; en–ga gold is private (`data/gold/`).
-- Translation, Ga→English (OPUS-MT) on our recordings: chrF 17.3 from LoRA output; from the reference transcripts (ceiling): TBD.
+- Translation, Ga→English (OPUS-MT) on our recordings, chrF:
+
+  | Input | Whole sentence | Ga spans only (tagger) | No translation (copy) |
+  |---|---|---|---|
+  | Reference transcript (perfect ASR) | 21.0 | **50.1** | 45.7 |
+  | LoRA transcript | 17.3 | TBD | – |
 
 ## 5. Negative results and caveats (report these honestly)
 
-- **N-gram LM rescoring did not help.** Tuning α/β on the KasaSpeech dev set chose α = 0 for both the baseline and LoRA, so rescoring changes nothing. To check: whether Whisper's 5-best lists are too similar to re-rank (if so, the LM has nothing to choose between).
+- **N-gram LM rescoring did not help at first, because of a bug.** The 5-best lists held the same transcript 5 times (see 03:00), so the n-best oracle WER equalled the 1-best WER and tuning picked α = 0. Fixed; full fine-tuning and the extra-Ga run produce real 5-best lists, and base/LoRA n-best are re-generated after them. Result after the fix: TBD.
+- **Whole-sentence machine translation is worse than no translation** on code-switched input (chrF 21.0 vs 45.7). Translating only the Ga spans fixes this (50.1).
 - **Ga-only WER is misleading** (9.6%) because FISD train and test share sentences; our English–Ga sentences show the real Ga gap (90% WER on Ga words).
 - English words in our English–Ga clips stay at ~41% WER even after fine-tuning. Part of this is the references themselves: misspellings ("heahache") and fillers ("err") that the model writes differently. Error analysis should separate these.
 - Small test (25 clips, 1 speaker): every en–ga number needs its CI (`scripts/compare.py`, `scripts/summarize.py`).
