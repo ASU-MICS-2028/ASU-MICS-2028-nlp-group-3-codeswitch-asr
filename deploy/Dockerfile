@@ -9,8 +9,9 @@ RUN npm run build
 
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
-RUN pip install --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
- && pip install --no-cache-dir "transformers>=4.44" torchcodec sentencepiece numpy fastapi "uvicorn[standard]" \
+# torchcodec from the CPU index too: the PyPI build needs CUDA libraries (libnvrtc) and fails to load
+RUN pip install --no-cache-dir torch torchaudio torchcodec --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir "transformers>=4.44" sentencepiece numpy fastapi "uvicorn[standard]" \
     python-multipart huggingface_hub anthropic
 WORKDIR /app
 COPY src/ src/
